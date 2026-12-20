@@ -1,38 +1,40 @@
-"""Small, standalone SVG from the verified rates. No external fonts or assets."""
-import sys,csv,html
+"""Plot the context rates from raw time totals, using the same scale throughout."""
 from pathlib import Path
+import csv,sys,html
 o=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
-rates={(r['test'],r['variant']):float(r['aggregate'] if r['test'].isdigit() else r['median']) for r in csv.DictReader((o/'rates.csv').open())}
-b=['<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="756" viewBox="0 0 1040 756">','<rect width="1040" height="756" fill="#f3f6f7"/>']
-ink='#102f44';sub='#486276'
-def label(x,y,t,size=17,weight=400,color=ink,anchor='start'):
-    b.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="DejaVu Sans, sans-serif" font-size="{size}" font-weight="{weight}" fill="{color}">{html.escape(t)}</text>')
-def line(x,y,x2,y2,c,d=''):
-    b.append(f'<path d="M{x},{y} L{x2},{y2}" stroke="{c}" stroke-dasharray="{d or "none"}" fill="none"/>')
-def rect(x,y,w,h,c,r=3):
-    b.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{c}"/>')
-label(44,45,'GTX 1070     /     FASE 6     /     QWEN2.5-7B-INSTRUCT     •     Q4_0',16,700,sub)
-label(42,94,'Hoe snel genereert de GTX 1070 tekst?',36,700)
-label(44,129,'Tokens per seconde bij een lege en bij een gevulde KV-cache. Hoger is sneller.',19,400,sub)
-rect(32,155,976,492,'white',14)
-colors=['#667d9e','#324f72','#028473']
-for i,t in enumerate(['Vulkan','CUDA','CUDA fase 6']):
-    x=[60,225,370][i];rect(x,181,20,16,colors[i]);label(x+29,196,t,17,600)
-label(976,196,'Doel  50 tokens/s',16,600,'#995129','end')
-x0=259;s=14
+rows={(x['test'],x['cache']):x for x in csv.DictReader((o/'rates.csv').open())}
+b=['<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="760" viewBox="0 0 1060 760">']
+fg='#142E43';muted='#415F73'
+def rect(x,y,w,h,fill,r=3):
+    b.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}"/>')
+def label(x,y,t,z=17,c=fg,w=400,a='start'):
+    b.append(f'<text x="{x}" y="{y}" font-family="DejaVu Sans, sans-serif" font-size="{z}" fill="{c}" font-weight="{w}" text-anchor="{a}">{html.escape(t)}</text>')
+def line(x,y,xx,yy,c):
+    b.append(f'<path d="M{x},{y} L{xx},{yy}" stroke="{c}"/>')
+rect(0,0,1060,760,'#F1F5F7',0)
+label(43,43,'GTX 1070   /   FASE 7   /   QWEN2.5-7B-INSTRUCT   /   Q4_0',16,muted,700)
+label(41,94,'Sneller genereren met een gevulde context',36,fg,700)
+label(43,131,'Tokens per seconde na 8.192 en 16.384 invoertokens',21,muted)
+rect(32,156,996,512,'#FFFFFF',14)
+legend=[('cuda','CUDA','#8799B1'),('phase6','CUDA fase 6','#405F85'),('phase7','CUDA fase 7','#00806C')]
+for i,(_,t,c) in enumerate(legend):
+    x=[58,205,407][i];rect(x,181,20,16,c);label(x+29,196,t,17,fg,600)
+label(942,196,'T.o.v. fase 6',16,muted,600,'middle')
+x0=210;s=12.8
 for tick in range(0,51,10):
     x=x0+s*tick
-    line(x,238,x,622,'#d7e1e6' if tick!=50 else '#b96032','5,4' if tick==50 else '')
-    label(x,227,str(tick),14,500,sub,'middle')
-for j,(k,kv,desc) in enumerate([('tg64','','Kort · TG64'),('8192','f16','8K · F16'),('8192','q8_0','8K · Q8_0'),('16384','f16','16K · F16'),('16384','q8_0','16K · Q8_0')]):
-    y=241+j*77
-    label(60,y+37,desc,19,600)
-    for i,w in enumerate(['vulkan','cuda','phase6']):
-        v=rates[k,w+('-'+kv if kv else '')]
-        rect(x0,y+21*i,s*v,15,colors[i],2)
-        label(x0+s*v+8,y+13+21*i,f'{v:.2f}'.replace('.',','),15,600,colors[i])
-    if j in [0,2]:line(54,y+69,977,y+69,'#d7e1e6')
-label(44,684,'Kort toont de mediaan van 8 metingen. Bij 8K en 16K begint de meting na 8.192 of 16.384 tokens.',16,400,sub)
-label(44,711,'Per diepte zijn 128 tokens gemeten in twee blokken. F16 en Q8_0 beschrijven alleen de KV-cache.',16,400,sub)
-label(44,738,'llama.cpp b13525     /     NVIDIA 580.142     /     29 van 29 lagen op de GPU',15,600,ink)
+    line(x,239,x,639,'#D6E3E9')
+    label(x,227,str(tick),15,muted,500,'middle')
+for j,(d,c) in enumerate([(8192,'f16'),(8192,'q8_0'),(16384,'f16'),(16384,'q8_0')]):
+    y=246+100*j
+    r=rows['depth'+str(d),c]
+    label(58,y+45,str(d//1024)+'K · '+c.upper(),18,fg,700)
+    for i,(w,_,color) in enumerate(legend):
+        v=float(r[w]);rect(x0,y+26*i,v*s,19,color)
+        label(x0+s*v+9,y+16+26*i,f'{v:.2f}'.replace('.',','),16,fg,600)
+    delta=float(r['pct_vs_phase6'])
+    label(942,y+46,f'{delta:+.1f}%'.replace('.',','),23,'#00705E',700,'middle')
+    if j<3:line(53,y+85,1004,y+85,'#DEE8EC')
+label(43,708,'Per combinatie is de totale tijd van twee opeenvolgende blokken van 64 tokens gemeten.',17,muted)
+label(43,738,'F16 en Q8_0 zijn de formaten van de KV-cache. De modelgewichten blijven gelijk.',17,muted)
 (o/'Vergelijking.svg').write_text('\n'.join(b+['</svg>']))

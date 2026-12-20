@@ -22,12 +22,6 @@ def free():
     return m.free//1048576
 def mode():
     return int(sp.check_output(['nvidia-settings','-t','-q','[gpu:0]/GPUPowerMizerMode'],text=True).strip())
-def switch(v):
-    sp.run(['nvidia-settings','-a','[gpu:0]/GPUPowerMizerMode='+str(v)],check=True,stdout=sp.DEVNULL)
-    for _ in range(20):
-        if mode()==v:return
-        time.sleep(.1)
-    raise RuntimeError(f"PowerMizer {v} not confirmed, read {mode()}")
 def counters():
     s=sp.check_output(['nvidia-smi','-q','-d','PERFORMANCE'],text=True)
     return [int(re.search(k+r'\s*:\s*(\d+) us',s).group(1)) for k in ('SW Power Capping','HW Thermal Slowdown','HW Power Braking')]
@@ -45,7 +39,9 @@ def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
         if k.startswith(('GGML_VK_','GGML_CUDA_','PASCAL_')) or k in ['CUDA_DEVICE_MAX_CONNECTIONS','CUDA_LAUNCH_BLOCKING']:env.pop(k,None)
     if which=='vulkan':env['LD_LIBRARY_PATH']=str(V)
     else:env['LD_LIBRARY_PATH']=f'{B}:{C}'
-    if which in ('phase5','phase6'):env['PASCAL_TABLE']=str(src/'phase5.txt' if which=='phase5' else o/'phase6.txt')
+    if which in ('phase6','phase7'):env['PASCAL_TABLE']=str(o/'phase6.txt')
+    if which=="phase7" and (o/"phase7.txt").exists():env["PASCAL_GQA_TABLE"]=str(o/"phase7.txt")
+    if which=="phase7" and "ctx-phase7" in str(cmd[0]):env["PASCAL_WARM_CHECK"]="1"
     if cfg:env.update(cfg)
     with open('single.lock','a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
@@ -57,7 +53,7 @@ def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
         before=counters()
         t0=time.monotonic(); log=Path(tag+'.log');out=Path(tag+'.partial')
         try:
-            if power and prior!=1:switch(1)
+            assert not power
             actual=mode()
             print(time.strftime('%F %T'),tag,'mode',actual,flush=True)
             with log.open('w') as err,out.open('w') as f:
@@ -77,21 +73,24 @@ def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
                 finally:
                     if p.poll() is None:p.terminate();p.wait(timeout=12)
         finally:
-            if power and mode()!=prior:switch(prior)
+            assert mode()==prior
         assert mode()==prior
         diff=[b-a for a,b in zip(before,counters())]
         msg=log.read_text(errors='replace')
         if p.returncode:raise RuntimeError(msg[-1600:])
         if 'PASCAL_TABLE' in env:assert re.search(r'P[56] calls=\d+ hits=[1-9]',msg),msg[-400:]
+        if which=="phase7" and "ctx-phase7" in str(cmd[0]):
+            assert len(re.findall("P7 verify ",msg))==56
+            assert re.search(r"P7 attention calls=\d+ hits=[1-9]",msg)
         if env.get('PASCAL_CPU_WAIT'):assert 'CUDA wait='+env['PASCAL_CPU_WAIT'] in msg
         append(o/'driver/conditions.csv',dict(run=tag,backend=which,mode_before=prior,mode_used=actual,mode_after=mode(),
               connections=env.get('CUDA_DEVICE_MAX_CONNECTIONS','default'),wait=env.get('PASCAL_CPU_WAIT','default'),
               cap_us=diff[0],thermal_us=diff[1],brake_us=diff[2],wall_s=round(time.monotonic()-t0,3)))
         with (o/'checks/runtime.txt').open('a') as f:
-            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
+            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
         out.replace(dest)
         log.unlink()
-exe={'cuda':'./stock','vulkan':'./vulkan/vk-stock','phase5':'./phase5','phase6':'./phase6'}
+exe={'cuda':'./stock','vulkan':'./vulkan/vk-stock','phase7':'./phase7','phase6':'./phase6'}
 def bench(tag,which,options=None,power=False,n=64,r=2,pp=False):
     dst=o/'bench'/(tag+'.json')
     cmd=[exe[which],'-m',gguf[0],'-ngl','99','-p','128' if pp else '0','-n',str(n),'-b','128','-ub','128','-t','8','-r',str(r),'-o','json']

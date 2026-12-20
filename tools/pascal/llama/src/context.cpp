@@ -57,7 +57,9 @@ int main(int argc,char**argv){
             int n=std::min(128,depth-1-pos);
             double t=now();OK(step(pos,n));compute+=now()-t;pos+=n;
         }
+        if(getenv("PASCAL_WARM_CHECK"))setenv("PASCAL_CHECK_ATTN","1",1);
         OK(step(pos,1));pos++;
+        if(getenv("PASCAL_WARM_CHECK"))unsetenv("PASCAL_CHECK_ATTN");
         OK(llama_memory_seq_pos_max(mem,0)==depth-1);
         cool(65);
         double pause=now()-begin-compute;

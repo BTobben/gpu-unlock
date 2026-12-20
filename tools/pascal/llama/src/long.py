@@ -1,7 +1,6 @@
 from measure import *
-for w,kv in [('cuda','f16'),('vulkan','f16'),('phase6','f16'),('phase6','q8_0'),('vulkan','q8_0'),('cuda','q8_0')]:
-    key=w+'-'+kv
-    if len(sys.argv)>1 and key not in sys.argv[1:]:continue
+for key in sys.argv[1:] or ['cuda-f16','phase6-q8_0','phase6-f16','cuda-q8_0','phase7-f16','phase7-q8_0']:
+    w,kv=key.split('-')
     dest=o/'context'/(key+'.csv')
     binary='./vulkan/ctx-vulkan' if w=='vulkan' else './ctx-'+w
     run(key,w,[binary,gguf[0],kv],dest,limit=68,minfree=(6400 if kv=='f16' else 5400))
