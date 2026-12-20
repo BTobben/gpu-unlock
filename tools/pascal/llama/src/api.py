@@ -28,7 +28,7 @@ def test():
     except web.HTTPError as e:assert e.code==401
     else:raise AssertionError('missing key accepted')
     z=post(path,data);ans=z['choices'][0]['message']['content']
-    assert z['usage']['completion_tokens']==32 and ans and z['timings']['draft_n']>0
+    assert z['usage']['completion_tokens']==32 and ans and not z['timings'].get('draft_n',0)
     pieces=[];done=False
     with req(path,dict(data,stream=True)) as stream:
         assert 'text/event-stream' in stream.headers['Content-Type']

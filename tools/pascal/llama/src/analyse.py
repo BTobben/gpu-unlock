@@ -3,7 +3,7 @@ import collections,csv,json,os,statistics
 from pathlib import Path
 o=Path(os.environ['O'])
 data={p.stem:[json.loads(s) for s in p.read_text().splitlines()] for path in ('raw','repeat') for p in (o/path).glob('*.jsonl')}
-ref=data['fase12']
+ref=data['stock']
 def same(x,y):return x['text']==y['text'] and x.get('ids')==y.get('ids')
 def correct(r):return r['text'].strip(' .!\n').casefold()==r['expected'].casefold()
 def combine(pairs):
@@ -49,18 +49,9 @@ for tag in sorted(k for k in data if not k.endswith('-repeat')):
 for tag,row in pooled.items():
     for d,z in row.items():
         for group in ('old','new','all'):
-            for refname in ('stock','fase12'):
+            for refname in ('stock','fase12','fase13'):
                 if refname in pooled:z[group]['vs_'+refname]=100*(z[group]['tps']/pooled[refname][d][group]['tps']-1)
         print(tag,d,*(round(z[k]['tps'],3) for k in ('old','new','all')),round(z['all']['wall_tps'],3),z['all']['same'],z['qa']['correct'],z['extra']['correct'],z['all']['accepted'],z['all']['draft'])
 samples=list(csv.DictReader((o/'driver/sensors.csv').open()))
 telemetry={k:dict(max_temp=max(int(x['temp_C']) for x in samples if x['run']==k),min_free=min(int(x['free_MiB']) for x in samples if x['run']==k)) for k in sorted(set(x['run'] for x in samples))}
-timings={}
-if (o/'checks/columns.txt').exists():
-    values=[l.split() for l in (o/'checks/columns.txt').read_text().splitlines()[1:]]
-    assert len(values)==180 and all(v[5]=='1' for v in values)
-    for n in (2,3,4):
-        rows=[v for v in values if int(v[1])==n]
-        assert len(rows)==60
-        a,b=[statistics.median(float(v[i]) for v in rows) for i in (3,4)]
-        timings[n]=dict(serial_us=a,joint_us=b,saving_pct=100*(1-b/a),wins=sum(float(v[4])<float(v[3]) for v in rows))
-(o/'summary.json').write_text(json.dumps(dict(pooled=pooled,by_run=byrun,telemetry=telemetry,columns=timings),ensure_ascii=False,indent=2)+'\n')
+(o/'summary.json').write_text(json.dumps(dict(pooled=pooled,by_run=byrun,telemetry=telemetry),ensure_ascii=False,indent=2)+'\n')
