@@ -17,6 +17,9 @@ static std::unordered_set<void*> active;
 bool packed(void* p){return active.count(p);}
 static void check(cudaError_t v){if(v!=cudaSuccess){fprintf(stderr,"CUDA %s\n",cudaGetErrorString(v));abort();}}
 static bool single=false;
+static thread_local bool is_target=false;
+bool target19(){return is_target && single;}
+void invalidate19();
 #ifdef Q4_ONLY
 static constexpr bool native_head=true;
 #else
@@ -24,9 +27,12 @@ static constexpr bool native_head=false;
 #endif
 static void transition(llama_context *ctx,bool next) {
     auto model=llama_get_model(ctx);
+    is_target=false;
     if(llama_model_n_embd(model)==896 && llama_model_n_layer(model)==24)return; // separate draft model
     if(llama_model_n_embd(model)!=3584 || llama_model_n_layer(model)!=28)abort();
+    is_target=true;
     if(next==single)return;
+    invalidate19();
     const auto &list=llama_internal_get_tensor_map(llama_get_model(ctx));
     auto t0=std::chrono::steady_clock::now();
     check(cudaDeviceSynchronize());

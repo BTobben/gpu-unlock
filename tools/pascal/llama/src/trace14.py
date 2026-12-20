@@ -1,4 +1,6 @@
 """Audit sampler inputs before scratch cleanup. One digest per request."""
+if not __debug__:
+    raise SystemExit('Integrity checks require Python without -O')
 import os,sys,json,hashlib
 import numpy as np
 from pathlib import Path

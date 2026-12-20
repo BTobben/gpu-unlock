@@ -46,7 +46,7 @@ int main(int argc,char **argv){
     fprintf(stderr,"P18 head=6,6,4 small=%d greedy=%d\n",int(bool(getenv("PASCAL_SMALL18"))),int(bool(getenv("PASCAL_PICK18"))));
     auto m=draft.mode;
     if(!m && !getenv("MICRO14") && !getenv("PASCAL_DRAFT16"))return llama_server(argc,argv);
-    if(!m || (strcmp(m,"neural")&&strcmp(m,"single"))
+    if(!m || (strcmp(m,"select") && strcmp(m,"hybrid")&&strcmp(m,"single"))
          || !getenv("MICRO14") || !getenv("PASCAL_DRAFT16"))return 2;
     int rc=llama_server(argc,argv);
     draft.report();draft.close();

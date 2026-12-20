@@ -1,5 +1,6 @@
 #pragma once
 #include <chrono>
+#include "predict19.h"
 // A separate, bounded KV cache. Never copy speculative states into the target.
 // Keep the proposal model synchronized to the actual verified token stream.
 struct Draft16 {
@@ -8,6 +9,7 @@ struct Draft16 {
     Vec cached;
     llama_sampler *greedy=nullptr;
     unsigned long gpu_choices=0,host_choices=0;
+    long direct=0,extend=0,filtered=0,consult=0;
     int start=0,steps=0,rebuilt=0,discarded=0,width[4]={},hist[4]={};
     double elapsed=0;
     const char* mode=getenv("PASCAL_MODE16");
@@ -35,6 +37,7 @@ struct Draft16 {
         fprintf(stderr,"P16 draft loaded mode=%s\n",mode?mode:"adaptive");
     }
     void close(){
+        fprintf(stderr,"P19 policy=%s lookup=%ld extension=%ld filtered=%ld neural=%ld\n",mode?mode:"none",direct,extend,filtered,consult);
         if(ctx)llama_free(ctx);
         if(greedy)llama_sampler_free(greedy);
         greedy=nullptr;
@@ -115,11 +118,13 @@ struct Draft16 {
         if(limit<=0)return;
         load();
         auto t0=Clock::now();
-        sync(p,last);
-        if(!strcmp(mode,"single"))limit=1;
-        for(int i=0;i<limit;i++){
-            // Only the last input requests output in llama_batch_get_one.
-            T id=LLAMA_TOKEN_NULL;
+        const bool selective=!strcmp(mode,"select");
+        const bool hybrid=selective||!strcmp(mode,"hybrid");
+        T id=hybrid?follow19(p,last):-1;
+        if(id>=0){++direct;}
+        else {
+            ++consult;
+            sync(p,last);
             if(greedy){
                 id=llama_get_sampled_token_ith(ctx,-1);
                 if(id!=LLAMA_TOKEN_NULL)gpu_choices++;
@@ -129,12 +134,17 @@ struct Draft16 {
                 if(!l)abort();
                 float gap=0;id=best_id(l,gap);
                 host_choices++;
+                // Low margin: let the target produce one token without a
+                // second verification column. Do not change its sampler.
+                if(selective && gap<0.6f){++filtered;id=-1;}
             }
-            if(id<0 || id>=151643)break;
+        }
+        if(id>=0 && id<151643){
             out.push_back(id);
-            if(i+1==limit)break;
-            cached.push_back(id);
-            evaluate(int(cached.size())-1);
+            if(hybrid && limit>1){
+                T second=follow19(p,last,id);
+                if(second>=0){out.push_back(second);++extend;}
+            }
         }
         width[out.size()]++;
         elapsed+=std::chrono::duration<double,std::milli>(Clock::now()-t0).count();

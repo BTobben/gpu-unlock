@@ -15,18 +15,19 @@ if [[ ! -d cuda ]];then
 fi
 source "$S/flags.sh"
 bash "$S/build.sh"
-bash "$S/microbuild.sh"
 inc=(-Illama/include -Illama/ggml/include)
 g++-14 -O2 -std=c++17 -fPIC -shared "${inc[@]}" "$S/audit.cpp" -ldl -o audit.so
 g++-14 -O3 -mavx -std=c++17 "${inc[@]}" "$S/test_top.cpp" -o test_top
 ./test_top
+g++-14 -O2 -std=c++17 "$S/test19.cpp" -o test19
+./test19
 # Extract the exact previous implementation without touching the working tree.
-prev="$(mktemp -d "$PWD/reference17.XXXXXXXX")"
+prev="$(mktemp -d "$PWD/reference18.XXXXXXXX")"
 trap 'rm -r -- "$prev"' EXIT
-git -C "$(git -C "$S" rev-parse --show-toplevel)" archive b0c3e9caef58d5b1a6e7f3eda565686d842fef09:tools/pascal/llama/src | tar -xf - -C "$prev"
+git -C "$(git -C "$S" rev-parse --show-toplevel)" archive be2c247fe763da557275acd85508fe13cafdcb66:tools/pascal/llama/src | tar -xf - -C "$prev"
 bash "$prev/build.sh"
 dest="$S/../linux-x64"
 mkdir -p "$dest"
-bins=(audit.so server17 server18 test18)
+bins=(audit.so server18 server19)
 install -m755 "${bins[@]}" "$dest/"
 (cd "$dest"; sha256sum "${bins[@]}" >SHA256SUMS)

@@ -1,4 +1,6 @@
 """Recompute rates from lengths and times. Never add draft tokens to throughput."""
+if not __debug__:
+    raise SystemExit('Integrity checks require Python without -O')
 import collections,csv,json,os,statistics
 from pathlib import Path
 o=Path(os.environ['O'])
@@ -52,7 +54,7 @@ for tag in sorted(k for k in data if not k.endswith('-repeat')):
 for tag,row in pooled.items():
     for d,z in row.items():
         for group in ('old','new','all'):
-            for refname in ('stock','duo','trio','base','pick','fast'):
+            for refname in ('stock','pick','replay','select','hybrid'):
                 if refname in pooled:z[group]['vs_'+refname]=100*(z[group]['tps']/pooled[refname][d][group]['tps']-1)
         print(tag,d,*(round(z[k]['tps'],3) for k in ('old','new','all')),round(z['all']['wall_tps'],3),z['all']['same'],z['qa']['correct'],z['extra']['correct'],z['all']['accepted'],z['all']['draft'])
 samples=list(csv.DictReader((o/'driver/sensors.csv').open()))

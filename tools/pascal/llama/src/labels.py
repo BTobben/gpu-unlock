@@ -1,1 +1,1 @@
-names={'stock':'Standaard llama.cpp','duo':'17 · Eén voorstel','base':'18 · Matrices','pick':'18 · + GPU-keuze','fast':'18 · + kleine Q4','trio':'17 · Twee voorstellen','pair':'18 · Twee voorstellen'}
+names={'stock':'Standaard llama.cpp','pick':'18 · GPU-keuze','replay':'19 · CUDA Graphs','select':'19 · Selectief','hybrid':'19 · Hybride'}
