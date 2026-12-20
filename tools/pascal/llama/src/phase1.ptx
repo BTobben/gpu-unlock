@@ -1,0 +1,61 @@
+.version 6.4
+.target sm_61
+.address_size 64
+
+.visible .entry mv_int8(.param .u64 output, .param .u64 input) {
+
+.reg .b32 i, block;
+.reg .b64 out, off;
+ld.param.u64 out, [output];
+mov.u32 block, %ctaid.x;
+mov.u32 i, %tid.x;
+mad.lo.u32 i, block, 256, i;
+
+.reg .b32 row, lane, k, a<4>, b<4>, acc<4>, tmp;
+.reg .b64 mat, vec;
+.reg .pred p;
+shr.u32 row, i, 5;
+and.b32 lane, i, 31;
+mul.wide.u32 off, row, 4;
+add.u64 out, out, off;
+ld.param.u64 mat, [input];
+add.u64 vec, mat, 16777216;
+mul.wide.u32 off, row, 4096;
+add.u64 mat, mat, off;
+mul.wide.u32 off, lane, 16;
+add.u64 mat, mat, off;
+add.u64 vec, vec, off;
+mov.u32 k, 8;
+mov.b32 acc0, 0;
+mov.b32 acc1, 0;
+mov.b32 acc2, 0;
+mov.b32 acc3, 0;
+loop:
+ld.global.v4.b32 {a0,a1,a2,a3}, [mat];
+ld.global.v4.b32 {b0,b1,b2,b3}, [vec];
+dp4a.s32.s32 acc0, a0, b0, acc0;
+dp4a.s32.s32 acc1, a1, b1, acc1;
+dp4a.s32.s32 acc2, a2, b2, acc2;
+dp4a.s32.s32 acc3, a3, b3, acc3;
+add.u64 mat, mat, 512;
+add.u64 vec, vec, 512;
+sub.u32 k, k, 1;
+setp.ne.u32 p, k, 0;
+@p bra loop;
+add.s32 acc0, acc0, acc1;
+add.s32 acc2, acc2, acc3;
+add.s32 acc0, acc0, acc2;
+shfl.sync.bfly.b32 tmp, acc0, 16, 31, 0xffffffff;
+add.s32 acc0, acc0, tmp;
+shfl.sync.bfly.b32 tmp, acc0, 8, 31, 0xffffffff;
+add.s32 acc0, acc0, tmp;
+shfl.sync.bfly.b32 tmp, acc0, 4, 31, 0xffffffff;
+add.s32 acc0, acc0, tmp;
+shfl.sync.bfly.b32 tmp, acc0, 2, 31, 0xffffffff;
+add.s32 acc0, acc0, tmp;
+shfl.sync.bfly.b32 tmp, acc0, 1, 31, 0xffffffff;
+add.s32 acc0, acc0, tmp;
+setp.eq.u32 p, lane, 0;
+@p st.global.b32 [out], acc0;
+ret;
+}
