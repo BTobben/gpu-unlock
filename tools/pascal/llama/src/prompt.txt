@@ -1,0 +1,5 @@
+<|im_start|>system
+Je bent een behulpzame assistent.<|im_end|>
+<|im_start|>user
+Leg in het Nederlands uit hoe een windmolen elektriciteit opwekt. Geef vijf concrete stappen en leg elke stap in twee zinnen uit.<|im_end|>
+<|im_start|>assistant

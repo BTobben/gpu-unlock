@@ -13,7 +13,7 @@ struct Table {
     struct Choice {int type,k,n,mode;};
     Choice rows[32]; int size=0;
     long calls=0,hits=0;
-    const char *profile=getenv("P4_PROFILE");
+
     Table() {
         const char *path=getenv("PASCAL_TABLE");
         if (!path) return;
@@ -26,30 +26,17 @@ struct Table {
         }
         fclose(in);
     }
-    ~Table(){fprintf(stderr,"P4 calls=%ld hits=%ld\n",calls,hits);}
+    ~Table(){fprintf(stderr,"P5 calls=%ld hits=%ld\n",calls,hits);}
 } static tab;
 
-// Time one complete sequence of 197 matrix-vector calls per token.
-// Drain events only between tokens, outside all timed pairs.
-struct Profile {
-    struct Entry {cudaEvent_t a,b; char name[96]; int q,k,n,m;size_t bytes;};
-    Entry e[197];
-    FILE *f;
-    Profile() {
-        f=fopen(tab.profile,"w"); if (!f || !getenv("GGML_CUDA_DISABLE_GRAPHS")) abort();
-        fprintf(f,"token,tensor,type,k,rows,bytes,mode,us\n");
-        for (auto &v:e) {CUDA_CHECK(cudaEventCreate(&v.a));CUDA_CHECK(cudaEventCreate(&v.b));}
+bool packed(void*);
+int selected(int type,int k,int n) {
+    for(int i=0;i<tab.size;i++) {
+        const auto &r=tab.rows[i];
+        if(r.type==type && r.k==k && r.n==n) return r.mode;
     }
-    void flush(int token) {
-        CUDA_CHECK(cudaEventSynchronize(e[196].b));
-        for(auto &v:e) {
-            float ms;CUDA_CHECK(cudaEventElapsedTime(&ms,v.a,v.b));
-            fprintf(f,"%d,%s,%d,%d,%d,%zu,%d,%.5f\n",token,v.name,v.q,v.k,v.n,v.bytes,v.m,1000.*ms);
-        }
-        fflush(f);
-    }
-};
-static Profile *pr=nullptr;
+    return 0;
+}
 void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w,const ggml_tensor *x,
         const ggml_tensor *ids,ggml_tensor *y,const ggml_cuda_mm_fusion_args_host *f) {
     static auto standard=reinterpret_cast<decltype(&ggml_cuda_mul_mat_vec_q)>(
@@ -70,14 +57,8 @@ void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w
             if (r.type==w->type && r.k==k && r.n==n) {mode=r.mode;break;}
         }
     }
-    Profile::Entry *v=nullptr;
-    if (tab.profile && call>=197*5 && call<197*45) {
-        if(!pr)pr=new Profile();
-        v=pr->e+call%197;
-        snprintf(v->name,sizeof v->name,"%s",w->name);
-        v->q=w->type;v->k=k;v->n=n;v->m=mode;v->bytes=ggml_nbytes(w);
-        CUDA_CHECK(cudaEventRecord(v->a,stream));
-    }
+    if(!packed(w->data))mode=0;
+    else if(!mode){fprintf(stderr,"Unexpected packed operation %s\n",w->name);abort();}
     if (!mode) standard(ctx,w,x,ids,y,f);
     else {
         const void *act=ggml_cuda_convert_lookup(ctx,x,GGML_TYPE_Q8_1);
@@ -92,9 +73,5 @@ void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w
         if(!launch_k(mode,w->type,k,n,w->data,act,(float*)y->data,bias,stream))abort();
         CUDA_CHECK(cudaGetLastError());
         ++tab.hits;
-    }
-    if(v) {
-        CUDA_CHECK(cudaEventRecord(v->b,stream));
-        if (call%197==196) pr->flush(call/197);
     }
 }

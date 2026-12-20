@@ -1,25 +1,26 @@
-// Fixed-width, single-vector GP104 kernels. No weight repacking or persistent buffers.
+// Single-vector kernels for the reversible 32-block layout.
 #include "common-context.cuh"
 #include "common-reduce.cuh"
 #include "vecdotq.cuh"
 #include <type_traits>
+#include "tiles.cuh"
 
 // The aligned 16-byte header contains two halves and all twelve scale bytes.
 // PRMT gathers two scales and two minima without per-thread local arrays.
 template<int Q> __device__ __forceinline__ float dot4(const void * __restrict__ w,
         const block_q8_1 * __restrict__ x, int b, int lane) {
     constexpr int size=Q==12?144:176;
-    auto p=(const unsigned char*)w+size*b;
-    const uint4 h=__ldg((const uint4*)p);
+    auto p=(const unsigned char*)w+(b/32)*(size*32);
+    const uint4 h=__ldg((const uint4*)(p+(size-16)*32)+(b%32));
     const int j=lane/4,i=lane%4;
     const unsigned sel=(j&1)?0x7632:0x5410;
     unsigned s=__byte_perm(h.y,h.z,sel);
     unsigned a=__byte_perm(h.w,h.w>>4,sel);
     unsigned sm=j<2 ? (s&0x3f3f3f3fu) : ((a&0x0f0f0f0fu)|((s>>2)&0x30303030u));
-    const auto *v=(const unsigned *)(p+size-128)+8*j+i;
-    unsigned vl=v[0],vr=v[4],hl=0,hr=0;
+    uint2 v=__ldg((const uint2*)p+16*(b%32)+lane);
+    unsigned vl=v.x,vr=v.y,hl=0,hr=0;
     if constexpr(Q==13) {
-        const auto *high=(const unsigned *)(p+16)+i;
+        const auto *high=(const unsigned *)(p+4096)+8*(b%32)+i;
         hl=high[0]>>(2*j);hr=high[4]>>(2*j);
     }
     float d=0,m=0;
@@ -42,7 +43,8 @@ template<int Q> __device__ __forceinline__ float dot4(const void * __restrict__ 
 
 template<int Q, bool fast> __device__ __forceinline__ float dot(const void *w,
         const block_q8_1 *x,int b,int lane) {
-    if constexpr (Q==14) return vec_dot_q6_K_q8_1(w,x,b,lane*2);
+    if constexpr (Q==14 && fast) return dot6<Q>(w,x,b,lane);
+    else if constexpr(Q==14) return vec_dot_q6_K_q8_1(w,x,b,lane*2);
     else if constexpr (fast) return dot4<Q>(w,x,b,lane);
     else if constexpr (Q==12) return vec_dot_q4_K_q8_1(w,x,b,lane*2);
     else return vec_dot_q5_K_q8_1(w,x,b,lane*2);
@@ -95,23 +97,29 @@ static bool launch(int mode,int rows,const void*w,const void*x,float*y,const flo
     const block_q8_1 *v=static_cast<const block_q8_1*>(x);
 #define CASE(M,W,R,F,C,U) case M: gp104<Q,NB,W,R,F,C,U><<<rows/((C/W)*R),dim3(32,C),0,stream>>>(w,v,y,bias);return true
     switch(mode){
-        CASE(1,1,1,false,4,2);
-        CASE(2,2,1,false,4,2);
-        CASE(3,1,1,true,4,2);
-        CASE(4,2,1,true,4,2);
-        CASE(5,1,2,false,4,1);
-        CASE(6,1,2,true,4,1);
-        CASE(7,1,1,true,8,1);
-        CASE(8,2,2,true,4,1);
-        CASE(9,1,1,true,4,4);
-        CASE(10,2,1,true,2,1);
+        CASE(11,1,1,true,4,2);
+        CASE(12,2,1,true,4,2);
+        CASE(13,1,2,true,4,1);
+        CASE(14,2,2,true,4,1);
+        CASE(15,1,1,true,8,1);
+        CASE(16,2,2,true,8,2);
+        CASE(17,1,2,true,4,2);
+        CASE(18,2,1,true,2,1);
+        CASE(19,1,2,true,8,1);
+        CASE(20,2,2,true,2,2);
         default:return false;
     }
 #undef CASE
 }
+#include "flat.cuh"
 bool launch_k(int mode,int type,int k,int rows,const void*w,const void*x,float*y,const float*bias,cudaStream_t stream){
-    if(rows<=0||rows%8||(k!=3584&&k!=18944)||((uintptr_t)w%16))return false;
-#define QCASE(Q) case Q: return k==3584?launch<Q,14>(mode,rows,w,x,y,bias,stream):launch<Q,74>(mode,rows,w,x,y,bias,stream)
+    if(rows<=0||rows%8||(k!=3584&&k!=18944&&k!=4096&&k!=14336)||((uintptr_t)w%16))return false;
+    if(type==2 || type==8){
+        if(k!=3584&&k!=18944)return false;
+        if(type==8)return k==3584?simple<8,112>(mode,rows,w,x,y,bias,stream):simple<8,592>(mode,rows,w,x,y,bias,stream);
+        return k==3584?simple<2,112>(mode,rows,w,x,y,bias,stream):simple<2,592>(mode,rows,w,x,y,bias,stream);
+    }
+#define QCASE(Q) case Q: return k==4096?launch<Q,16>(mode,rows,w,x,y,bias,stream):k==14336?launch<Q,56>(mode,rows,w,x,y,bias,stream):k==3584?launch<Q,14>(mode,rows,w,x,y,bias,stream):launch<Q,74>(mode,rows,w,x,y,bias,stream)
     switch(type){QCASE(12);QCASE(13);QCASE(14);default:return false;}
 #undef QCASE
 }

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+void permute(int,void*,int,bool,cudaStream_t);
 bool launch_k(int,int,int,int,const void*,const void*,float*,const float*,cudaStream_t);
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"failed: %s\n",#x); exit(1); } } while(0)
 int main(int argc, char **argv) {
@@ -34,13 +35,13 @@ int main(int argc, char **argv) {
         const auto *name=gguf_get_tensor_name(model,id);
         auto type=gguf_get_tensor_type(model,id);
         if (!strcmp(name,"token_embd.weight") || type==GGML_TYPE_F32) continue;
-        CHECK(type==GGML_TYPE_Q4_K || type==GGML_TYPE_Q5_K || type==GGML_TYPE_Q6_K || type==GGML_TYPE_Q8_0);
-        if (type==GGML_TYPE_Q8_0) continue;
+        if(type!=GGML_TYPE_Q4_K && type!=GGML_TYPE_Q5_K && type!=GGML_TYPE_Q6_K && type!=GGML_TYPE_Q8_0 && type!=GGML_TYPE_Q4_0)continue;
+        
         auto dims=gguf_get_tensor_ne(model,id);
         int k=dims[0],rows=dims[1];
         if (!seen.emplace(int(type),k,rows).second) continue;
         size_t bytes=gguf_get_tensor_size(model,id);
-        CHECK(bytes==rows*ggml_row_size(type,k) && bytes<600000000 && k%256==0);
+        CHECK(bytes==rows*ggml_row_size(type,k) && bytes<650000000 && k%256==0);
         std::vector<char> w(bytes);
         std::vector<block_q8_1> x(k/32);
         CHECK(!fseek(file,gguf_get_data_offset(model)+gguf_get_tensor_offset(model,id),SEEK_SET));
@@ -55,24 +56,33 @@ int main(int argc, char **argv) {
         auto a=ggml_new_tensor_2d(arena,type,k,rows);
         auto b=ggml_new_tensor_1d(arena,GGML_TYPE_F32,k);
         auto y=ggml_new_tensor_1d(arena,GGML_TYPE_F32,rows);
-        char *dw,*dx;
+        char *dw,*dx,*packed;
         float *dy;
-        CUDA_CHECK(cudaMalloc(&dw,bytes));
+        CUDA_CHECK(cudaMalloc(&dw,bytes));CUDA_CHECK(cudaMalloc(&packed,bytes));
         CUDA_CHECK(cudaMalloc(&dx,x.size()*sizeof(block_q8_1)));
         CUDA_CHECK(cudaMalloc(&dy,rows*sizeof(float)));
         CUDA_CHECK(cudaMemcpy(dw,w.data(),bytes,cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(dx,x.data(),x.size()*sizeof(block_q8_1),cudaMemcpyHostToDevice));
+        int nb=bytes/ggml_type_size(type);
+        CUDA_CHECK(cudaMemcpy(packed,dw,bytes,cudaMemcpyDeviceToDevice));
+        CUDA_CHECK(cudaDeviceSynchronize());
+        permute(type,packed,nb,false,stream);
+        permute(type,packed,nb,true,stream);
+        CUDA_CHECK(cudaStreamSynchronize(stream));
+        std::vector<char> check(bytes);
+        CUDA_CHECK(cudaMemcpy(check.data(),packed,bytes,cudaMemcpyDeviceToHost));
+        if(check!=w){fprintf(stderr,"roundtrip error %s offset %ld\n",name,long(std::mismatch(w.begin(),w.end(),check.begin()).first-w.begin()));return 1;}
+        permute(type,packed,nb,false,stream);
         std::vector<float> ref(rows), result(rows);
-        int repeats=std::min(192,std::max(1,int(320000000ull/bytes)));
-        std::vector<int> modes={0,1,2,3,4,5,6,7,8,9,10};
-        if(type==GGML_TYPE_Q6_K)modes={0,1,2,5,7,8,9,10};
-        for (int t=-1;t<11;t++) {
+        int repeats=std::min(192,std::max(1,int(160000000ull/bytes)));
+        std::vector<int> modes={0,11,12,13,14,15,16,17,18,19,20};
+        for (int t=-1;t<7;t++) {
             if(t>=0)std::shuffle(modes.begin(),modes.end(),rnd);
             for (int m:modes) {
             CUDA_CHECK(cudaMemsetAsync(dy,255,rows*sizeof(float),stream));
             CUDA_CHECK(cudaEventRecord(start,stream));
             for (int i=0;i<repeats;i++) {
-                if (m) CHECK(launch_k(m,type,k,rows,dw,dx,dy,nullptr,stream));
+                if (m) CHECK(launch_k(m,type,k,rows,packed,dx,dy,nullptr,stream));
                 else ggml_cuda_op_mul_mat_vec_q(ctx,a,b,y,dw,nullptr,dx,dy,0,rows,1,k,stream);
             }
             CUDA_CHECK(cudaEventRecord(stop,stream));
@@ -92,7 +102,7 @@ int main(int argc, char **argv) {
         }
         }
         fflush(stdout);
-        CUDA_CHECK(cudaFree(dw)); CUDA_CHECK(cudaFree(dx)); CUDA_CHECK(cudaFree(dy));
+        CUDA_CHECK(cudaFree(dw));CUDA_CHECK(cudaFree(packed)); CUDA_CHECK(cudaFree(dx)); CUDA_CHECK(cudaFree(dy));
         ggml_free(arena);
       }
       gguf_free(model); fclose(file);

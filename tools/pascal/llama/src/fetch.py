@@ -6,7 +6,7 @@ key=sys.argv[1]
 files=models[key]
 target=Path('models')/key
 target.mkdir(parents=True,exist_ok=True)
-if sum(f['size'] for f in files)>6_000_000_000: raise RuntimeError('Unexpected model size')
+if sum(f['size'] for f in files)>8_200_000_000: raise RuntimeError('Unexpected model size')
 for item in files:
     path=target/item['name']
     if not path.exists():

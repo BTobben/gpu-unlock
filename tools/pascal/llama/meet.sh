@@ -1,41 +1,32 @@
 #!/bin/bash
-# New, private, single-use workspace. Only the results are retained on success.
+# Linux on the measured single GTX 1070. Run in a new private directory.
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "$0")" && pwd)"
 export S="$here/src" PYTHONDONTWRITEBYTECODE=1
-if [[ $# != 1 ]]; then echo 'Gebruik bash meet.sh NIEUWE_MAP'; exit 2; fi
+if [[ $# -lt 1 ]]; then echo 'Gebruik bash meet.sh NIEUWE_MAP [7B-Q4 7B-Q5 ...]';exit 2;fi
 test "$(nvidia-smi --query-gpu=name --format=csv,noheader)" = 'NVIDIA GeForce GTX 1070'
 mkdir -- "$1"
-cd -- "$1"
+cd -- "$1";shift
 export O="$PWD/results"
-mkdir "$O" "$O/7B-Q4" "$O/7B-Q5"
+mkdir "$O"
 tmp="$(mktemp -d "$PWD/runtime.XXXXXXXX")"
 cd "$tmp"
 export B="$PWD/llama-b13525" C="$PWD/cudart-llama-b13525-bin-ubuntu-cuda-12.8-x64" CUDA_CACHE_PATH="$PWD/cache"
-python3 -c 'import shutil; assert shutil.disk_usage(".").free>11000000000'
+python3 -c 'import shutil; assert __debug__ and shutil.disk_usage(".").free>16000000000'
 mkdir cache
 (cd "$here/linux-x64" && sha256sum -c SHA256SUMS)
-cp "$here"/linux-x64/{reference,phase3,experiment,pascal-completion,tune,bandwidth} .
-chmod u+x reference phase3 experiment pascal-completion tune bandwidth
+cp "$here"/linux-x64/{stock,phase4,phase4-completion,phase5,phase5-completion,tune} .
+chmod u+x stock phase4 phase4-completion phase5 phase5-completion tune
 bash -e "$S/runtime.sh"
 export LD_LIBRARY_PATH="$B:$C"
 ln -s "$B/libggml-cuda.so" "$B/libggml-cpu-ivybridge.so" .
-for key in 7B-Q4 7B-Q5;do
-    cp "$here/$key/phase3.txt" "$O/$key/"
-    python3 "$S/fetch.py" "$key"
-    test "$(python3 "$S/placement.py" "$key")" = 99 || { echo 'Te weinig vrije VRAM voor 29 lagen.'; exit 1; }
-    python3 "$S/execute.py" "$key"
-    python3 "$S/profile.py" "$key" stock actual3 phase3 tune phase4 validate
-    python3 "$S/bench.py" "$key" primary
-    python3 "$S/bench.py" "$key" long
-    python3 "$S/generate.py" "$key"
-    python3 "$S/summary.py" "$O" "$key"
-    python3 "$S/clean.py" "$key"
+if [[ $# == 0 ]];then set -- 7B-Q5 7B-Q4 Mistral-Q4 Mistral-Q5 7B-Q8 7B-Q40 DeepSeek-Q4 DeepSeek-Q5 7B-Q3 7B-IQ4;fi
+for k in "$@"; do
+    python3 "$S/queue.py" fetch "$k"
+    bash "$S/runmodel.sh" "$k"
+    python3 "$S/queue.py" clear "$k"
 done
-python3 "$S/stream.py" stream
-python3 "$S/summary.py" "$O"
-python3 "$S/stats.py" "$O"
 cd ..
 python3 - "$tmp" <<'PY'
 from pathlib import Path
