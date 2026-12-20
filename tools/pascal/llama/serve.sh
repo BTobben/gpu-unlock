@@ -7,7 +7,7 @@ if [[ "${1:-start}" = start ]];then
     (( $(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits) >= 6000 )) || { echo "Maak minstens 6000 MiB VRAM vrij voor deze server." >&2;exit 1; }
 fi
 ulimit -c 0
-export O="$(cd "$(dirname "$0")" && pwd)" 
+export O="$(cd "$(dirname "$0")" && pwd)"
 export S="$O/src"
 default="$O/../fase10-runtime"
 if [[ "$(basename "$(dirname "$O")")" == outputs && -d "$O/../../work" ]];then default="$O/../../work/fase10-runtime";fi
