@@ -28,7 +28,7 @@ for k in sys.argv[1:]:
             parts[typ(ctx,i)]+=s
         free(ctx)
     else:
-        out=Path(os.environ['O'])/k
+        out=Path(os.environ["O"])
         out.mkdir(exist_ok=True,parents=True)
         a=dict(bytes_by_ggml_type=dict(parts),embedding_bytes=embedding,total_layer_bytes=sum(layer.values()),output_bytes=layer[1000],bytes_by_layer=dict(layer))
         (out/'weights.json').write_text(json.dumps(a,indent=2)+'\n')

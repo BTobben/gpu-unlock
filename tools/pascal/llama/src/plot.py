@@ -1,50 +1,38 @@
-"""Generate the comparison chart from the measurements, without extra dependencies."""
+"""Small, standalone SVG from the verified rates. No external fonts or assets."""
+import sys,csv,html
 from pathlib import Path
-import csv,html,sys
-o=Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
-a={(x['model'],x['test']):x for x in csv.DictReader((o/'results.csv').open())}
-if not a:raise SystemExit('Run results.py first')
-def fmt(n,d=2):return f'{float(n):.{d}f}'.replace('.',',')
-W=1190
-g=[]
-def text(x,y,l,size=17,anchor='start',color='#173745',bold=False):
- g.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="DejaVu Sans,sans-serif" font-size="{size}" fill="{color}" font-weight="{700 if bold else 400}">{html.escape(l)}</text>')
-def line(x,y,z,t,c='#d8e2e4',width=1):
- g.append(f'<line x1="{x}" y1="{y}" x2="{z}" y2="{t}" stroke="{c}" stroke-width="{width}"/>')
-def rect(x,y,w,h,c,rad=4):
- g.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rad}" fill="{c}"/>')
-colors=['#546b7e','#6c63aa','#007662']
-fields=['stock','phase4','phase5']
-text(42,54,'GTX 1070   /   Tekstgeneratie op 7B',32,bold=True)
-text(43,87,'llama.cpp b13525   ·   Eén gebruiker   ·   Snelheid in tokens per seconde',19,color='#566e79')
-for j,v in enumerate(['Standaard','Fase 4','Fase 5']):
- rect(45+174*j,112,22,14,colors[j]);text(75+174*j,125,v)
-text(1140,125,'Winst van fase 5 t.o.v. standaard',16,'end','#566e79')
-y=166
-def section(title,entries,subtitle):
- global y
- entries=[(label,a[(k,t)]) for label,k,t in entries if (k,t) in a]
- if not entries:return
- rect(25,y-22,1140,44,'#e5eef0',6)
- text(43,y+7,title,20,bold=True)
- for j,v in enumerate(['Basis','Fase 4','Fase 5','Winst']):
-  text([815,916,1017,1136][j],y+6,v,16,'end',colors[min(2,j)],True)
- y+=46
- text(43,y,subtitle,15,color='#516a76')
- y+=34
- for label,r in entries:
-  text(43,y+4,label,17,bold=True)
-  for j,key in enumerate(fields):
-   v=float(r[key]);rect(306,y-17+j*12,7.35*v,9,colors[j],2)
-   text([815,916,1017][j],y+5,fmt(v),18,'end',colors[j],j==2)
-  delta=float(r['gain_stock_pct'])
-  text(1136,y+5,('+' if delta>0 else '')+fmt(delta,1)+'%',18,'end',colors[2] if delta>=0 else '#ae4629',True)
-  line(42,y+29,1145,y+29);y+=59
- y+=13
-section('Qwen2.5-7B-Instruct',[(q+'   ·   '+str(n)+' tokens','7B-Q'+q[1],'tg'+str(n)) for q in ['Q4_K_M','Q5_K_M'] for n in [64,128]],'Lege context. Zes waarnemingen bij 64 tokens, drie bij 128 tokens per versie.')
-section('Gevulde context  /  Qwen2.5',[(q+'   ·   '+label,'7B-Q'+q[1],test) for q in ['Q4_K_M','Q5_K_M'] for label,test in [('2.048','d2048'),('4.096','d4096'),('4.096  KV Q8','kv4096')]],'Twee reeksen van 64 tokens. De KV-cache is F16, behalve bij KV Q8 met Q8_0 en expliciete Flash Attention.')
-section('Andere modellen',[(name+'   ·   Q'+str(i)+'_K_M',k+'-Q'+str(i),'tg64') for k,name in [('Mistral','Mistral v0.3'),('DeepSeek','R1-Distill-Qwen')] for i in [4,5]],'Drie reeksen van 64 tokens. Fase 4 valt voor Mistral terug op standaard llama.cpp.')
-section('Andere gewichten  /  Qwen2.5',[(q,'7B-'+k,'tg64') for k,q in [('Q40','Q4_0'),('Q3','Q3_K_M'),('IQ4','IQ4_XS'),('Q8','Q8_0  ·  deels op CPU')]],'Drie reeksen van 64 tokens. De kleinere formaten zijn geen garantie voor hogere snelheid of gelijke kwaliteit.')
-text(43,y+4,'Alle balken beginnen bij nul en gebruiken dezelfde schaal. Alleen volledige metingen na de herstart zijn opgenomen.',15,color='#516a76')
-h=y+34
-(o/'Vergelijking.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}"><rect width="100%" height="100%" fill="#fbfcfc"/>'+''.join(g)+'</svg>\n')
+o=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
+rates={(r['test'],r['variant']):float(r['aggregate'] if r['test'].isdigit() else r['median']) for r in csv.DictReader((o/'rates.csv').open())}
+b=['<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="756" viewBox="0 0 1040 756">','<rect width="1040" height="756" fill="#f3f6f7"/>']
+ink='#102f44';sub='#486276'
+def label(x,y,t,size=17,weight=400,color=ink,anchor='start'):
+    b.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="DejaVu Sans, sans-serif" font-size="{size}" font-weight="{weight}" fill="{color}">{html.escape(t)}</text>')
+def line(x,y,x2,y2,c,d=''):
+    b.append(f'<path d="M{x},{y} L{x2},{y2}" stroke="{c}" stroke-dasharray="{d or "none"}" fill="none"/>')
+def rect(x,y,w,h,c,r=3):
+    b.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{c}"/>')
+label(44,45,'GTX 1070     /     FASE 6     /     QWEN2.5-7B-INSTRUCT     •     Q4_0',16,700,sub)
+label(42,94,'Hoe snel genereert de GTX 1070 tekst?',36,700)
+label(44,129,'Tokens per seconde bij een lege en bij een gevulde KV-cache. Hoger is sneller.',19,400,sub)
+rect(32,155,976,492,'white',14)
+colors=['#667d9e','#324f72','#028473']
+for i,t in enumerate(['Vulkan','CUDA','CUDA fase 6']):
+    x=[60,225,370][i];rect(x,181,20,16,colors[i]);label(x+29,196,t,17,600)
+label(976,196,'Doel  50 tokens/s',16,600,'#995129','end')
+x0=259;s=14
+for tick in range(0,51,10):
+    x=x0+s*tick
+    line(x,238,x,622,'#d7e1e6' if tick!=50 else '#b96032','5,4' if tick==50 else '')
+    label(x,227,str(tick),14,500,sub,'middle')
+for j,(k,kv,desc) in enumerate([('tg64','','Kort · TG64'),('8192','f16','8K · F16'),('8192','q8_0','8K · Q8_0'),('16384','f16','16K · F16'),('16384','q8_0','16K · Q8_0')]):
+    y=241+j*77
+    label(60,y+37,desc,19,600)
+    for i,w in enumerate(['vulkan','cuda','phase6']):
+        v=rates[k,w+('-'+kv if kv else '')]
+        rect(x0,y+21*i,s*v,15,colors[i],2)
+        label(x0+s*v+8,y+13+21*i,f'{v:.2f}'.replace('.',','),15,600,colors[i])
+    if j in [0,2]:line(54,y+69,977,y+69,'#d7e1e6')
+label(44,684,'Kort toont de mediaan van 8 metingen. Bij 8K en 16K begint de meting na 8.192 of 16.384 tokens.',16,400,sub)
+label(44,711,'Per diepte zijn 128 tokens gemeten in twee blokken. F16 en Q8_0 beschrijven alleen de KV-cache.',16,400,sub)
+label(44,738,'llama.cpp b13525     /     NVIDIA 580.142     /     29 van 29 lagen op de GPU',15,600,ink)
+(o/'Vergelijking.svg').write_text('\n'.join(b+['</svg>']))

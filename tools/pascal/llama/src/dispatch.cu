@@ -26,7 +26,7 @@ struct Table {
         }
         fclose(in);
     }
-    ~Table(){fprintf(stderr,"P5 calls=%ld hits=%ld\n",calls,hits);}
+    ~Table(){fprintf(stderr,"P6 calls=%ld hits=%ld\n",calls,hits);}
 } static tab;
 
 bool packed(void*);

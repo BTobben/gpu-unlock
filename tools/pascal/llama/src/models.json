@@ -1,52 +1,4 @@
 {
-  "7B-Q4": [
-    {
-      "name": "qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
-      "size": 3993201344,
-      "sha256": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
-    },
-    {
-      "name": "qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
-      "size": 689872288,
-      "sha256": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf"
-    }
-  ],
-  "7B-Q5": [
-    {
-      "name": "qwen2.5-7b-instruct-q5_k_m-00001-of-00002.gguf",
-      "size": 3989841792,
-      "sha256": "42f6693004793ee6cf1b2b723f0273b10f86a3bb2a949bd9128d4cda5fb866cd",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q5_k_m-00001-of-00002.gguf"
-    },
-    {
-      "name": "qwen2.5-7b-instruct-q5_k_m-00002-of-00002.gguf",
-      "size": 1454989568,
-      "sha256": "beba9d4f2f5a1fe7d144dcae332e68b52c26705c5310dece2e5d1997e091e134",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q5_k_m-00002-of-00002.gguf"
-    }
-  ],
-  "7B-Q8": [
-    {
-      "name": "qwen2.5-7b-instruct-q8_0-00001-of-00003.gguf",
-      "size": 3980069248,
-      "sha256": "26e30cb4559f0d9e9e11f34d351292af6f42199ce3fa742b5e7c5af4bc35b0f0",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q8_0-00001-of-00003.gguf"
-    },
-    {
-      "name": "qwen2.5-7b-instruct-q8_0-00002-of-00003.gguf",
-      "size": 3942935680,
-      "sha256": "e93856ce0cb05d5abd698eb439c0fea3acd412d9040f5ab7d2d4d088add5287d",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q8_0-00002-of-00003.gguf"
-    },
-    {
-      "name": "qwen2.5-7b-instruct-q8_0-00003-of-00003.gguf",
-      "size": 175520480,
-      "sha256": "8f29c0e4173d4d92d35c52a7c5807c34a3edfe6bb078ea785d145b7d88c16e44",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q8_0-00003-of-00003.gguf"
-    }
-  ],
   "7B-Q40": [
     {
       "name": "qwen2.5-7b-instruct-q4_0-00001-of-00002.gguf",
@@ -59,54 +11,6 @@
       "size": 448162496,
       "sha256": "db92b5c30da42fbfa33af1c501f4be6fcba1c85348d879d794b475154c0fe564",
       "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q4_0-00002-of-00002.gguf"
-    }
-  ],
-  "7B-Q3": [
-    {
-      "name": "qwen2.5-7b-instruct-q3_k_m.gguf",
-      "size": 3808391072,
-      "sha256": "a96b16179dc6cc9afdf0cf7a96a80c199cbd00b9be207c3465be21cb721cca5e",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q3_k_m.gguf"
-    }
-  ],
-  "7B-IQ4": [
-    {
-      "name": "Qwen2.5-7B-Instruct-IQ4_XS.gguf",
-      "size": 4218473152,
-      "sha256": "5695bf4927ce4a1548abb0f818da42c5ba5bf4b8578fed3d60a68d01ac48d698",
-      "url": "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/8911e8a47f92bac19d6f5c64a2e2095bd2f7d031/Qwen2.5-7B-Instruct-IQ4_XS.gguf"
-    }
-  ],
-  "Mistral-Q4": [
-    {
-      "name": "Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
-      "size": 4372812000,
-      "sha256": "1270d22c0fbb3d092fb725d4d96c457b7b687a5f5a715abe1e818da303e562b6",
-      "url": "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/61fd4167fff3ab01ee1cfe0da183fa27a944db48/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf"
-    }
-  ],
-  "Mistral-Q5": [
-    {
-      "name": "Mistral-7B-Instruct-v0.3-Q5_K_M.gguf",
-      "size": 5136175328,
-      "sha256": "0374072546aaf1257d1e34610edb11b691730d8ef7d44b5629693a2dd8e8d472",
-      "url": "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/61fd4167fff3ab01ee1cfe0da183fa27a944db48/Mistral-7B-Instruct-v0.3-Q5_K_M.gguf"
-    }
-  ],
-  "DeepSeek-Q4": [
-    {
-      "name": "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf",
-      "size": 4683073504,
-      "sha256": "731ece8d06dc7eda6f6572997feb9ee1258db0784827e642909d9b565641937b",
-      "url": "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF/resolve/361004151d4f4f6b446dc5e6d46fbf4422a80d5f/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf"
-    }
-  ],
-  "DeepSeek-Q5": [
-    {
-      "name": "DeepSeek-R1-Distill-Qwen-7B-Q5_K_M.gguf",
-      "size": 5444831200,
-      "sha256": "7b736fc4913dce4c7fbcebe5cb965a2fa7314a14b59e25fb53d415f9d18d7aa1",
-      "url": "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF/resolve/361004151d4f4f6b446dc5e6d46fbf4422a80d5f/DeepSeek-R1-Distill-Qwen-7B-Q5_K_M.gguf"
     }
   ]
 }

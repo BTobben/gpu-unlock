@@ -12,7 +12,7 @@ if [[ ! -f dispatch.o || "$S/dispatch.cu" -nt dispatch.o ]]; then
 fi
 if [[ "${1:-}" == dispatch ]]; then exit; fi
 "${nvcc[@]}" -c "$S/${KERNEL:-pascal.cu}" -o pascal.o
-g++-14 -O3 -std=c++17 -Illama/include -Illama/ggml/include -c "$S/runner.cpp" -o runner.o
+g++-14 -O3 -std=c++17 -Icuda/include -Illama/include -Illama/ggml/include -c "$S/runner.cpp" -o runner.o
 g++-14 -o reference.new runner.o "${libs[@]}" -lllama-bench-impl -lllama
 mv reference.new reference
 ln -sfn "$B/libggml-cuda.so" libggml-cuda.so

@@ -11,6 +11,7 @@
 #include <chrono>
 #include <unordered_set>
 const std::vector<std::pair<std::string,ggml_tensor*>>& llama_internal_get_tensor_map(const llama_model*);
+void permute_pair(void*,int,int,bool,cudaStream_t);
 void permute(int,void*,int,bool,cudaStream_t);
 int selected(int,int,int);
 static std::unordered_set<void*> active;
@@ -30,13 +31,14 @@ static void transition(llama_context *ctx,bool next) {
            strcmp(ggml_backend_dev_name(ggml_backend_buft_get_device(ggml_backend_buffer_get_type(t->buffer))),"CUDA0"))abort();
         if(next){if(!active.insert(t->data).second)continue;}
         else if(!active.erase(t->data))continue;
-        permute(t->type,t->data,ggml_nbytes(t)/ggml_type_size(t->type),!next,0);cnt++;
+        if(t->type==GGML_TYPE_Q4_0 && selected(t->type,t->ne[0],t->ne[1])>=21)permute_pair(t->data,ggml_nbytes(t)/ggml_type_size(t->type),t->ne[0],!next,0);
+        else permute(t->type,t->data,ggml_nbytes(t)/ggml_type_size(t->type),!next,0);cnt++;
     }
     check(cudaDeviceSynchronize());
     if(!next&&!active.empty())abort();
     single=next;
     double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
-    fprintf(stderr,"P5 %s tensors=%d ms=%.3f\n",next?"pack":"restore",cnt,ms);
+    fprintf(stderr,"P6 %s tensors=%d ms=%.3f\n",next?"pack":"restore",cnt,ms);
 }
 int32_t llama_process(llama_context *ctx,llama_process_type type,llama_batch_ext *batch) {
     static auto fn=(decltype(&llama_process))dlsym(RTLD_NEXT,"llama_process");

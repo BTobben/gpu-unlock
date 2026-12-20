@@ -112,14 +112,16 @@ static bool launch(int mode,int rows,const void*w,const void*x,float*y,const flo
 #undef CASE
 }
 #include "flat.cuh"
+#include "paired.cuh"
 bool launch_k(int mode,int type,int k,int rows,const void*w,const void*x,float*y,const float*bias,cudaStream_t stream){
     if(rows<=0||rows%8||(k!=3584&&k!=18944&&k!=4096&&k!=14336)||((uintptr_t)w%16))return false;
+    if(type==2 && mode>=21){if(rows%16)return false;return k==3584?pair_launch<112>(mode,rows,w,x,y,bias,stream):k==18944 && pair_launch<592>(mode,rows,w,x,y,bias,stream);}
     if(type==2 || type==8){
         if(k!=3584&&k!=18944)return false;
         if(type==8)return k==3584?simple<8,112>(mode,rows,w,x,y,bias,stream):simple<8,592>(mode,rows,w,x,y,bias,stream);
         return k==3584?simple<2,112>(mode,rows,w,x,y,bias,stream):simple<2,592>(mode,rows,w,x,y,bias,stream);
     }
 #define QCASE(Q) case Q: return k==4096?launch<Q,16>(mode,rows,w,x,y,bias,stream):k==14336?launch<Q,56>(mode,rows,w,x,y,bias,stream):k==3584?launch<Q,14>(mode,rows,w,x,y,bias,stream):launch<Q,74>(mode,rows,w,x,y,bias,stream)
-    switch(type){QCASE(12);QCASE(13);QCASE(14);default:return false;}
+    if(type==14&&k==3584)return launch<14,14>(mode,rows,w,x,y,bias,stream);return false;
 #undef QCASE
 }

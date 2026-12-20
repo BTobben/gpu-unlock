@@ -1,3 +1,4 @@
+#include "driver.h"
 #include "llama.h"
 #include "ggml-backend.h"
 #include <algorithm>
@@ -9,6 +10,7 @@
 
 int llama_bench(int, char **);
 int main(int argc, char **argv) {
+    schedule();
     if (argc != 3 || strcmp(argv[1],"quality")) return llama_bench(argc,argv);
     ggml_backend_load_all();
     llama_backend_init();
