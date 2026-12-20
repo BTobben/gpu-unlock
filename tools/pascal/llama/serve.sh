@@ -22,12 +22,12 @@ export CUDA_CACHE_PATH="$PWD/cache" XDG_CACHE_HOME="$PWD/cache" PYTHONDONTWRITEB
 mkdir -p cache
 for x in ${!LLAMA_ARG_@} ${!GGML_CUDA_@};do unset "$x";done
 unset MICRO14 TRACE14 PASCAL14
-profile=${PASCAL_MODE16:-attention}
+profile=${PASCAL_MODE17:-duo}
 case "$profile" in
     attention) binary=pascal-server15;program=pascal-server15;;
-    combined) binary=server-combined;program=pascal-server15-combined;;
-    neural|adaptive|single) binary=server16;program=pascal-server16;;
-    *) echo "Kies attention, combined, single, neural of adaptive." >&2;exit 2;;
+    neural|single) binary=server16;program=pascal-server16;;
+    direct|duo|trio) binary=server17;program=pascal-server17;;
+    *) echo "Kies attention, single, neural, direct, duo of trio." >&2;exit 2;;
 esac
 port=${PASCAL_PORT:-8080}
 kv=f16
@@ -51,22 +51,14 @@ fi
 python3 "$S/fetch.py" 7B-Q40
 export PASCAL_ATT15=1
 extra=()
-if [[ "$profile" = combined ]];then
-    if ! echo "7838eb832916f555954e6190ab30503c1d2327f60a71bbb1907183889a7ce1b7  micro15.bin" | sha256sum --status -c -;then
-        if ! sha256sum -c --status "$S/index.sha256";then
-            echo "Voor de optionele voorspeller zijn de vijf gecontroleerde taalindexen nodig. Zie Start.txt." >&2
-            exit 1
-        fi
-        python3 "$S/micro.py" micro15.bin
-    fi
-    echo "7838eb832916f555954e6190ab30503c1d2327f60a71bbb1907183889a7ce1b7  micro15.bin" | sha256sum --status -c -
-    export MICRO14="$PWD/micro15.bin"
-elif [[ "$profile" != attention ]];then
+if [[ "$profile" != attention && "$profile" != direct ]];then
     python3 "$S/fetch.py" draft13
-    export MICRO14=1 PASCAL_MODE16="$profile"
+    case "$profile" in
+        single|duo) export PASCAL_MODE16=single;;
+        neural|trio) export PASCAL_MODE16=neural;;
+    esac
+    export MICRO14=1
     export PASCAL_DRAFT16="$PWD/models/draft13/qwen2.5-0.5b-instruct-q4_0.gguf"
-fi
-if [[ "$profile" != attention ]];then
     extra=(--spec-type ngram-simple --spec-ngram-simple-size-m 3)
 fi
 case "${1:-start}" in

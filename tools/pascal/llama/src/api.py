@@ -29,7 +29,7 @@ def test():
     else:raise AssertionError('missing key accepted')
     z=post(path,data);ans=z['choices'][0]['message']['content']
     assert z['usage']['completion_tokens']==32 and ans
-    assert bool(z['timings'].get('draft_n',0))==(os.getenv('PASCAL_MODE16')!='attention')
+    assert bool(z['timings'].get('draft_n',0))==(os.getenv('PASCAL_MODE17') not in ('attention','direct'))
     pieces=[];done=False
     with req(path,dict(data,stream=True)) as stream:
         assert 'text/event-stream' in stream.headers['Content-Type']

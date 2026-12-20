@@ -1,1 +1,1 @@
-names={'stock':'Standaard llama.cpp','attention':'15 · Attention','combined':'15 · Taalindex','single':'16 · Eén voorstel','neural':'16 · Twee voorstellen','adaptive':'16 · Adaptief'}
+names={'stock':'Standaard llama.cpp','attention':'15 · Attention','single':'16 · Eén voorstel','neural':'16 · Twee voorstellen','direct':'17 · Zonder voorstel','duo':'17 · Eén voorstel','trio':'17 · Twee voorstellen'}

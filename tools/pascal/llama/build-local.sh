@@ -15,7 +15,7 @@ if [[ ! -d cuda ]];then
 fi
 source "$S/flags.sh"
 bash "$S/build.sh"
-bash "$S/indexbuild.sh"
+bash "$S/probebuild.sh"
 inc=(-Illama/include -Illama/ggml/include)
 g++-14 -O2 -std=c++17 -fPIC -shared "${inc[@]}" "$S/audit.cpp" -ldl -o audit.so
 g++-14 -O3 -mavx -std=c++17 "${inc[@]}" "$S/test_top.cpp" -o test_top
@@ -27,9 +27,11 @@ link_reference() {
     g++-14 -o "$1" server15.o -Wl,-E matrix15.o switch15.o "$2" -ldl "${libs[@]}" -lllama-server-impl -lllama-common -lllama
 }
 link_reference pascal-server15 attention15.o
-link_reference server-combined combined.o
+"${nvcc[@]}" -use_fast_math -c "$S/attention15.cu" -o combined.o
+g++-14 -O3 -mavx -std=c++17 "${inc[@]}" -Illama/src -Illama/common -Illama/vendor -c "$S/server16.cpp" -o server16.o
+g++-14 -o server16 server16.o -Wl,-E matrix15.o switch.o combined.o -ldl "${libs[@]}" -lllama-server-impl -lllama-common -lllama
 dest="$S/../linux-x64"
 mkdir -p "$dest"
-bins=(audit.so index10 pascal-server15 server-combined server16)
+bins=(audit.so pascal-server15 server16 server17 probe17 profile17)
 install -m755 "${bins[@]}" "$dest/"
 (cd "$dest"; sha256sum "${bins[@]}" >SHA256SUMS)

@@ -114,6 +114,13 @@ template<int D,int H=7> __global__ void values15(View15 a,const float* __restric
         out[((h0+j)*8+p)*128+x*D+i]=acc[j][i]+odd[j][x*D+i];
 }
 #include "pair15.cuh"
+#ifdef PROFILE17
+static cudaEvent_t stage17[5];
+#define STAMP17(I) CUDA_CHECK(cudaEventRecord(stage17[I],st))
+#else
+#define STAMP17(I) ((void)0)
+#endif
+#include "share17.cuh"
 static bool attention15(ggml_backend_cuda_context &ctx,ggml_tensor *dst,int mode){
     auto q=dst->src[0],k=dst->src[1],v=dst->src[2],m=dst->src[3];
     float op[3];memcpy(op,dst->op_params,sizeof(op));
@@ -135,14 +142,25 @@ static bool attention15(ggml_backend_cuda_context &ctx,ggml_tensor *dst,int mode
     ggml_cuda_pool_alloc<float> tmp(ctx.pool(),nh*(len+len/64+8*128+16));
     float *d=tmp.get(),*f=d+nh*len,*out=f+nh*(len/64);
     auto meta=(float2*)(out+nh*8*128);
+    STAMP17(0);
+    if(mode>=7){
+        if(n==1)joint17<1>(a,d,f,out,meta,mode,st);
+        if(n==2)joint17<2>(a,d,f,out,meta,mode,st);
+        if(n==3)joint17<3>(a,d,f,out,meta,mode,st);
+    }else{
     if(mode&1)dot15<4><<<dim3(len/32,4,n),dim3(32,4),0,st>>>(a,d);
     else dot15<2><<<dim3(len/32,4,n),dim3(32,2),0,st>>>(a,d);
+    STAMP17(1);
     soft15<<<dim3(8,nh),dim3(32,2),0,st>>>(len,d,f,meta);
+    STAMP17(2);
     if(mode==5)values15<2,4><<<dim3(8,8,n),dim3(64,2),0,st>>>(a,d,f,out);
     else if(mode==6)values15<2,2><<<dim3(8,16,n),dim3(64,2),0,st>>>(a,d,f,out);
     else if(mode&2)values15<2><<<dim3(8,4,n),dim3(64,2),0,st>>>(a,d,f,out);
     else values15<1><<<dim3(8,4,n),dim3(128,2),0,st>>>(a,d,f,out);
+    }
+    STAMP17(3);
     launch_fattn_combine_results<128>(ggml_cuda_kernel_launch_params(dim3(n,28),dim3(128),8*sizeof(float2),st),
         out,meta,(float*)dst->data,8);
+    STAMP17(4);
     CUDA_CHECK(cudaGetLastError());return true;
 }

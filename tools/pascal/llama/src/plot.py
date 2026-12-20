@@ -12,8 +12,8 @@ def label(x,y,t,size=18,bold=400,c='#172e3b',anchor='start'):
     s.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="DejaVu Sans, sans-serif" font-size="{size}" fill="{c}" font-weight="{bold}">{t}</text>')
 def line(x,y,x1,y1,color,dash='none'):
     s.append(f'<path d="M{x} {y}L{x1} {y1}" stroke="{color}" stroke-width="1.3" stroke-dasharray="{dash}"/>')
-label(42,40,'GTX 1070    /    FASE 16    ·    QWEN2.5-7B-INSTRUCT    ·    Q4_0',16,700,'#346579')
-label(42,88,'Hoeveel levert een extra voorstel op?',35,700)
+label(42,40,'GTX 1070    /    FASE 17    ·    QWEN2.5-7B-INSTRUCT    ·    Q4_0',16,700,'#346579')
+label(42,88,'Hoe snel is de gezamenlijke verificatie?',35,700)
 label(42,125,'Tokens per seconde bij vijf schrijfopdrachten. Rechts staat het aantal uitvoertokens per 7B-stap.',19,400,'#465e6c')
 for j,d in enumerate(['8192','16384']):
     x=272+j*485
@@ -25,7 +25,7 @@ for j,d in enumerate(['8192','16384']):
         label(xx,211,'Doel 50' if n==50 else str(n),15,600,'#ac5427' if n==50 else '#465e6c','middle')
     winner=max(keys,key=lambda k:m[k][d]['all']['tps'])
     for k,key in enumerate(keys):
-        y=250+k*59
+        y=246+k*51
         a=m[key][d];v=a['all']['tps']
         c='#08755b' if key==winner else '#5c748e' if key=='stock' else '#3a7489'
         if j==0:label(42,y+7,names[key],18,600 if key==winner else 400)

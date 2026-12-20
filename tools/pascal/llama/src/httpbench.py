@@ -3,14 +3,14 @@ import urllib.request as web,urllib.error,hashlib,socket
 tag=sys.argv[1]
 stock=tag.startswith('stock')
 kv='f16'
-server=str(B/'llama-server') if stock else {'attention':'./pascal-server','combined':'./server-combined'}.get(tag,'./server16')
+server=str(B/'llama-server') if stock else {'attention':'./pascal-server','single':'./server16','neural':'./server16'}.get(tag,'./server17')
 with socket.socket() as sock:
     sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
 alias='pascal-qwen'
 root='http://127.0.0.1:'+str(port)
 ram=0
 args=[server,'--offline','-m',gguf[0],'--host','127.0.0.1','--port',str(port),'--alias',alias,'--no-ui','--cors-origins','localhost','--no-context-shift','-np','1','-c','16640','-ngl','99','-b','128','-ub','128','-t','8','-fa','on','-ctk',kv,'-ctv',kv,'--cache-ram',str(ram),'--ctx-checkpoints','0','--fit','off','--temp','0','--seed','61','--no-warmup']
-if tag in ('combined','neural','single','adaptive'):args+=['--spec-type','ngram-simple','--spec-ngram-simple-size-m','3']
+if tag in ('duo','trio','neural','single'):args+=['--spec-type','ngram-simple','--spec-ngram-simple-size-m','3']
 logenv=dict(os.environ,LD_PRELOAD=str(Path('audit.so').resolve()),TRACE14=str(Path(tag+'.f32').resolve()))
 p=sp.Popen(args,stdout=sys.stderr,env=logenv)
 def stop(*unused):

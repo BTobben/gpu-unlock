@@ -10,6 +10,7 @@
 using T=llama_token;
 using Vec=llama_tokens;
 #include "draft16.h"
+#include "plan17.h"
 
 static double hits,tries;
 static int previous;
@@ -41,7 +42,9 @@ void common_speculative_accept(common_speculative *,llama_seq_id seq,uint16_t n)
 }
 int llama_server(int,char**);
 int main(int argc,char **argv){
+    fprintf(stderr,"P17 modes=%d,%d,%d\n",profile17(1),profile17(2),profile17(3));
     auto m=draft.mode;
+    if(!m && !getenv("MICRO14") && !getenv("PASCAL_DRAFT16"))return llama_server(argc,argv);
     if(!m || (strcmp(m,"neural")&&strcmp(m,"single")&&strcmp(m,"adaptive"))
          || !getenv("MICRO14") || !getenv("PASCAL_DRAFT16"))return 2;
     int rc=llama_server(argc,argv);
