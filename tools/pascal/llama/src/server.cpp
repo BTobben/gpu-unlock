@@ -8,12 +8,17 @@ using T = llama_token;
 using Vec = llama_tokens;
 #include "policy.h"
 #include "steady.h"
+#include "focus.h"
+void setRanks12(const Rank12 &);
 
 // One local server slot, one target model. Indexes contain only corpus counts.
 namespace {
 const char *names[]={"nl","en","de","fr","es"};
 const int sizes[]={745015,230969,463250,522429,640140};
 std::unique_ptr<Steady> index10[5];
+// The first candidate and prefix extensions have different incremental
+// verification costs. Re-estimate prefix survival independently per request.
+double success[3],attempts[3];
 int lang=-1,forced=-1,previous=0,proposed=0,hits=0;
 int detect(const Vec &a){
     if(forced>=0)return forced;
@@ -39,6 +44,13 @@ void report(){
 }
 void common_speculative_begin(common_speculative *,llama_seq_id seq,const Vec &a){
     assert(seq==0);report();
+    const char* mode12=getenv("PASCAL_ATTN12");
+    if(mode12 && !strcmp(mode12,"focus")){
+        assert(a.size()<=16640);
+        setRanks12(rank12(a.data(),int(a.size())));
+        fprintf(stderr,"P12 ranks updated n=%zu\n",a.size());
+    }
+    for(int i=0;i<3;i++){success[i]=i?2.:3.;attempts[i]=i?4.:10.;}
     lang=detect(a);previous=proposed=hits=0;
     auto &g=*index10[lang];g.recent=.35;g.local=g.external=0;
     fprintf(stderr,"P10 begin lang=%s prompt=%zu\n",names[lang],a.size());
@@ -54,13 +66,26 @@ void common_speculative_draft(common_speculative *s){
     // A weak guess requires an extra full scan of the KV cache. At long
     // context, verify only when the estimated benefit covers that cost.
     double minimum=0;
-    if(getenv("PASCAL_GATE"))minimum=p.size()>=12288?.22:p.size()>=8191?.15:0;
-    index10[lang]->propose(a,block,d.n_max<0?3:std::min(3,d.n_max),minimum);
+    bool adaptive=getenv("PASCAL_GATE") && p.size()>=8191;
+    double extension=.47;
+    if(adaptive){
+        const char *att=getenv("PASCAL_ATTN12");
+        // Estimate the cost of the extra query in terms of a target decode.
+        const double fraction=att&&!strcmp(att,"fast")?.35:att&&(!strcmp(att,"balanced")||!strcmp(att,"focus"))?.70:1.;
+        const double cost=.065+.16*fraction*std::min(1.,p.size()/16384.);
+        double rate=success[0]/attempts[0];
+        minimum=std::clamp(cost + .36*(cost-rate),.045,.34);
+        extension=std::clamp(.47+.25*(.5-success[1]/attempts[1]),.34,.62);
+    }
+    index10[lang]->propose(a,block,d.n_max<0?3:std::min(3,d.n_max),minimum,extension);
     d.result->assign(block.begin()+1,block.end());
     previous=d.result->size();proposed+=previous;
 }
 void common_speculative_accept(common_speculative *,llama_seq_id seq,uint16_t n){
     assert(seq==0&&lang>=0&&n<=previous);
+    for(int i=0;i<previous && i<=n;i++){
+        attempts[i]=.94*attempts[i]+1;success[i]=.94*success[i]+(i<n);
+    }
     index10[lang]->update(n,previous);hits+=n;previous=0;
 }
 int llama_server(int,char**);

@@ -14,7 +14,8 @@ for f in pascal dispatch optim attention;do
     if [[ "$f" == optim && "${1:-}" == pre ]];then exit;fi
 done
 g++-14 -O3 -std=c++17 -Illama/include -Illama/src -Illama/ggml/include -Icuda/include -c "$S/switch.cpp" -o switch.o
-core=(-Wl,-E dispatch.o switch.o pascal.o attention.o optim.o -ldl "${libs[@]}")
+if [[ ! -s kv12.o || "$S/kv12.py" -nt kv12.o ]];then bash "$S/kv12.sh";fi
+core=(-Wl,-E kv12.o dispatch.o switch.o pascal.o attention.o optim.o -ldl "${libs[@]}")
 g++-14 -O3 -mavx -std=c++17 -Illama/include -Illama/src -Illama/ggml/include -Illama/common -Illama/vendor -c "$S/server.cpp" -o server.o
 g++-14 -o pascal-server.new server.o "${core[@]}" -lllama-server-impl -lllama-common -lllama
 mv pascal-server.new pascal-server

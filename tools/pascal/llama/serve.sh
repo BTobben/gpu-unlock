@@ -23,8 +23,17 @@ mkdir -p cache
 for x in ${!LLAMA_ARG_@} ${!GGML_CUDA_@};do unset "$x";done
 lang=${PASCAL_LANGUAGE:-auto}
 port=${PASCAL_PORT:-8080}
-kv=${PASCAL_KV:-f16}
-gate=${PASCAL_GATE:-0}
+profile=${PASCAL_PROFILE12:-focus}
+case "$profile" in
+  focus) cache=mixed; attention=focus;;
+  balanced) cache=mixed; attention=balanced;;
+  fast) cache=mixed; attention=fast;;
+  dense) cache=mixed; attention=full;;
+  fp16) cache=full; attention=full;;
+  *) echo "Kies focus, balanced, fast, dense of fp16." >&2;exit 2;;
+esac
+kv=f16
+gate=${PASCAL_GATE:-1}
 [[ "$gate" =~ ^[01]$ ]] || exit 2
 ram=${PASCAL_RAM_MIB:-1280}
 [[ "$ram" =~ ^(0|1280)$ ]] || exit 2
@@ -39,7 +48,7 @@ fi
 export LD_LIBRARY_PATH="$B:$C"
 ln -sf "$B/libggml-cuda.so" libggml-cuda.so
 ln -sf "$B/libggml-cpu-ivybridge.so" libggml-cpu-ivybridge.so
-for file in pascal-server11 index10;do
+for file in pascal-server12 index10;do
     if ! cmp -s "$O/linux-x64/$file" "$file";then install -m755 "$O/linux-x64/$file" "$file";fi
 done
 python3 "$S/fetch.py" 7B-Q40
@@ -47,6 +56,7 @@ if ! sha256sum -c --status "$S/index.sha256";then
     bash "$S/corpus.sh"
 fi
 if [[ "$gate" = 1 ]];then export PASCAL_GATE=1;fi
+export PASCAL_KV12="$cache" PASCAL_ATTN12="$attention"
 export PASCAL_REUSE="$O/reuse.txt" PASCAL_TABLE="$O/phase6.txt" PASCAL_GQA_TABLE="$O/fast.txt" PASCAL_PROFILE="$O/profile.txt"
 export PASCAL_FUSE=1 PASCAL_HEAD=7 PASCAL_MULTI=1 PASCAL_LANGUAGE="$lang"
 case "${1:-start}" in
@@ -57,7 +67,7 @@ esac
 opt=()
 if [[ -n "$key" ]];then [[ "$key" == /* && -s "$key" ]] || exit 2;opt=(--api-key-file "$key");fi
 files=(models/7B-Q40/*.gguf)
-exec ./pascal-server11 --offline -m "${files[0]}" --host 127.0.0.1 --port "$port" --alias pascal-qwen \
+exec ./pascal-server12 --offline -m "${files[0]}" --host 127.0.0.1 --port "$port" --alias pascal-qwen \
     --no-ui --cors-origins localhost --no-context-shift -np 1 -c 16640 -ngl 99 -b 128 -ub 128 -t 8 -fa on \
     -ctk "$kv" -ctv "$kv" --cache-ram "$ram" --ctx-checkpoints 0 --fit off --temp 0 --seed 61 --no-warmup \
     --spec-type ngram-simple --spec-ngram-simple-size-m 3 "${opt[@]}"

@@ -6,13 +6,29 @@
 #include <cstring>
 // Internal API of llama.cpp b13525. Keep the vendor path for prefill and
 // every unrecognized shape, tensor format, mask and attention variant.
+void setRanks12(const Rank12 &table){
+    // One slot. The synchronous update also applies to captured CUDA graphs.
+    CUDA_CHECK(cudaMemcpyToSymbol(deviceRanks12,&table,sizeof(table)));
+}
+static int layer12(const ggml_tensor *k){
+    auto *v=k->view_src?k->view_src:k;
+    const char *tag=strstr(v->name,"_l");
+    if(!tag)tag=strstr(k->name,"_l");
+    if(!tag || tag[2]<'0' || tag[2]>'9')return -1;
+    return atoi(tag+2);
+}
 struct GqaStats {
+    int sparse=0;
+    int active12[2][28]={};
+    long scans12=0;
+
     int calls=0,hits=0;
     int mode=getenv("PASCAL_GQA")?atoi(getenv("PASCAL_GQA")):-1;
     int modes[2][3]={{1,6,6},{1,4,6}};
     int recipe[2][2][4]={};
     long used[2][2][4]={};
     GqaStats(){
+        if(auto *p=getenv("PASCAL_ATTN12"))sparse=!strcmp(p,"focus")?3:!strcmp(p,"fast")?2:!strcmp(p,"balanced")?1:0;
         if(const char *p=getenv("PASCAL_REUSE")){
             FILE *f=fopen(p,"r");if(!f)abort();
             for(auto &kv:recipe)for(auto &depth:kv)for(auto &v:depth)
@@ -26,6 +42,7 @@ struct GqaStats {
         }
     }
     ~GqaStats(){
+        fprintf(stderr,"P12 selective_dispatch=%ld mode=%d\n",scans12,sparse);
         for(int k=0;k<2;k++)for(int b=0;b<2;b++)for(int n=0;n<4;n++)
             if(used[k][b][n])fprintf(stderr,"P11 kv=%d bucket=%d nq=%d mode=%d dispatch=%ld\n",k,b,n+1,recipe[k][b][n],used[k][b][n]);
         fprintf(stderr,"P7 attention calls=%d hits=%d profile=%d\n",calls,hits,mode);}
@@ -71,6 +88,24 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
     }
     if(a.len>=8192 && mode==12 && (nq==1||joint) && !getenv("PASCAL_CHECK_ATTN")){
         int b=a.len>12288;
+        int layer=layer12(k);
+        if(layer<0 || layer>=28){
+            static bool seen=false;
+            if(!seen)fprintf(stderr,"P12 unknown k=%s view=%s q=%s out=%s\n",k->name,k->view_src?k->view_src->name:"no",q->name,dst->name);
+            seen=true;
+        }
+        Plan12 p=plan12(nt,layer,g.sparse);
+        if(layer>=0&&layer<28&&!g.active12[b][layer]++)
+            fprintf(stderr,"P12 depth=%d layer=%d kv=%s tiles=%d/%d\n",a.len,layer,ggml_type_name(k->type),p.count,nt);
+        if(p.count<nt) {
+            g.scans12++;
+            auto grid=dim3(p.count*nq,4);
+            if(quant)tiled11<true,4,2,false,false,true><<<grid,128,0,ctx.stream()>>>(a,buf.get(),nq,q->nb[1]/4,m->nb[1]/2,p);
+            else tiled11<false,4,2,false,false,true><<<grid,128,0,ctx.stream()>>>(a,buf.get(),nq,q->nb[1]/4,m->nb[1]/2,p);
+            merge7<8><<<28*nq,dim3(32,8),0,ctx.stream()>>>(buf.get(),output,p.count);
+            CUDA_CHECK(cudaGetLastError());
+            return;
+        }
         int choice=g.recipe[quant][b][nq-1];
         g.used[quant][b][nq-1]++;
         if(choice){

@@ -4,23 +4,23 @@ set -euo pipefail
 umask 077
 ulimit -c 0
 here="$(cd "$(dirname "$0")" && pwd)"
-export O="$(mktemp -d "$PWD/meting11.XXXXXXXX")"
+export O="$(mktemp -d "$PWD/meting12.XXXXXXXX")"
 echo "Resultaten in $O"
 cp -r "$here"/{src,linux-x64,serve.sh,fast.txt,phase6.txt,profile.txt,reuse.txt} "$O/"
-mkdir -p "$O"/{driver,raw,checks}
+mkdir -p "$O"/{driver,raw,repeat,checks}
 export S="$O/src" PYTHONDONTWRITEBYTECODE=1
 default="$here/../fase10-runtime"
 if [[ "$(basename "$(dirname "$here")")" == outputs && -d "$here/../../work" ]];then default="$here/../../work/fase10-runtime";fi
 export R="$(realpath -m "${PASCAL_DIR:-$default}")"
 [[ "$(nvidia-smi --query-gpu=name --format=csv,noheader)" = "NVIDIA GeForce GTX 1070" ]]
 PASCAL_DIR="$R" bash "$here/serve.sh" prepare
-tmp="$(mktemp -d "$PWD/pascal11.XXXXXXXX")"
+tmp="$(mktemp -d "$PWD/pascal12.XXXXXXXX")"
 cleanup() {
   cd /
   python3 - "$tmp" <<'PY'
 import sys,pathlib,shutil
 p=pathlib.Path(sys.argv[1])
-assert p.is_absolute() and p.name.startswith('pascal11.') and not p.is_symlink()
+assert p.is_absolute() and p.name.startswith('pascal12.') and not p.is_symlink()
 shutil.rmtree(p)
 PY
 }
@@ -31,18 +31,19 @@ for x in ${!PASCAL_@} ${!LLAMA_ARG_@} ${!GGML_CUDA_@};do unset "$x";done
 export B="$R/llama-b13525" C="$R/cudart-llama-b13525-bin-ubuntu-cuda-12.8-x64" V=""
 export CUDA_CACHE_PATH="$R/cache" XDG_CACHE_HOME="$R/cache" LD_LIBRARY_PATH="$B:$C"
 ln -s "$R"/{models,*.idx,libggml*.so} .
-install -m755 "$O/linux-x64/server10" "$O/linux-x64/compare" .
-install -m755 "$O/linux-x64/pascal-server11" ./pascal-server
+install -m755 "$O/linux-x64/server11" "$O/linux-x64/server12-base" "$O/linux-x64/validation" .
+install -m755 "$O/linux-x64/pascal-server12" ./pascal-server
 bash "$S/prefix.sh"
 bash "$S/probe.sh" >"$O/driver/before.txt"
 (
     flock -n 9 || exit 1
-    python3 "$S/bench.py" fase10-longonly stock-longonly
-    python3 "$S/check_joint.py"
-    python3 "$S/pick_profile.py" joint.txt tiles.txt
-    python3 "$S/bench.py" fase11-longonly fase11-gate-longonly fase11-matched-longonly
+    python3 "$S/bench.py" fase11 stock fase12-balanced fase12-dense-ungated fase12-fast fase12-focus fase12-dense
+    python3 "$S/check_selection.py"
+    python3 "$S/bench.py" fase11-repeat stock-repeat fase12-focus-repeat
 ) 9>"$R/.server.lock"
 python3 "$S/check_api.py"
 bash "$S/probe.sh" >"$O/driver/after.txt"
 python3 "$S/analyse.py"
+python3 "$S/controle.py"
 python3 "$S/plot.py"
+python3 "$S/answers.py"

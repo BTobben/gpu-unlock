@@ -1,6 +1,7 @@
 #pragma once
 #include "group.cuh"
-template<bool quant,int U,int R,bool Quad,bool Interleave> __global__ void tiled11(Inputs a,Split *parts,int nq=1,int qstep=0,int mstep=0){
+#include "selection.cuh"
+template<bool quant,int U,int R,bool Quad,bool Interleave,bool Select=false> __global__ void tiled11(Inputs a,Split *parts,int nq=1,int qstep=0,int mstep=0,Plan12 plan={}){
     constexpr int L=16,T=128;
     // Adjacent CTAs read the same KV tile. Each query keeps its own causal mask.
     const int t=blockIdx.x%nq, nt=gridDim.x/nq;
@@ -8,7 +9,7 @@ template<bool quant,int U,int R,bool Quad,bool Interleave> __global__ void tiled
     if constexpr(Interleave){int flat=tile+head*nt;head=flat%4;tile=flat/4;}
     a.q+=t*qstep;a.mask+=t*mstep;
     parts+=t*28*nt;
-    const int tid=threadIdx.x,warp=tid>>5,lane=tid&31,h=head,start=tile*T;
+    const int tid=threadIdx.x,warp=tid>>5,lane=tid&31,h=head,start=(Select?plan.source(tile):tile)*T;
     __shared__ __align__(16) float q[7][128], prob[7][T], high[7],den[7];
     #pragma unroll
     for(int i=0;i<7;i++)q[i][tid]=a.q[(7*h+i)*a.qs+tid];
