@@ -1,0 +1,42 @@
+{
+  "q4": {
+    "name": "Qwen3.5-4B-Q4_0.gguf",
+    "size": 2583221408,
+    "sha256": "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb",
+    "repo": "unsloth/Qwen3.5-4B-GGUF",
+    "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+    "quant": "Q4_0"
+  },
+  "q2": {
+    "name": "Qwen3.5-2B-Q4_0.gguf",
+    "size": 1214873856,
+    "sha256": "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1",
+    "repo": "unsloth/Qwen3.5-2B-GGUF",
+    "revision": "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+    "quant": "Q4_0"
+  },
+  "gemma": {
+    "name": "gemma-4-E2B-it-Q4_0.gguf",
+    "size": 2841481184,
+    "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
+    "repo": "ggml-org/gemma-4-E2B-it-GGUF",
+    "revision": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+    "quant": "Q4_0"
+  },
+  "lfm3": {
+    "name": "LFM3-1.7B-Q4_K_M.gguf",
+    "size": 1099627808,
+    "sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+    "repo": "LiquidAI/LFM3-1.7B-GGUF",
+    "revision": "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
+    "quant": "Q4_K_M"
+  },
+  "ministral": {
+    "name": "Ministral-3-3B-Instruct-2512-Q4_0.gguf",
+    "size": 2046375200,
+    "sha256": "bd1eef40a7fdb1ba9728ec977bd4aab40fb76993d6ec37377fd6522703dc88a5",
+    "repo": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+    "revision": "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
+    "quant": "Q4_0"
+  }
+}

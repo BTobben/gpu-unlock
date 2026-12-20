@@ -1,0 +1,30 @@
+[
+  {
+    "position": 8096,
+    "bytes": 52691548,
+    "sha256": "b57d6eefc855b910cb12ab5cc30d40806749fc98c21a83ca9fe5311b7336c292",
+    "candidate": "b57d6eefc855b910cb12ab5cc30d40806749fc98c21a83ca9fe5311b7336c292",
+    "identical": true
+  },
+  {
+    "position": 8128,
+    "bytes": 52691548,
+    "sha256": "570086b4d56181506efb180add0e5cf76066118a4555c82eda22cc96d8a37689",
+    "candidate": "570086b4d56181506efb180add0e5cf76066118a4555c82eda22cc96d8a37689",
+    "identical": true
+  },
+  {
+    "position": 16288,
+    "bytes": 52691548,
+    "sha256": "8f635ab52c9a51dbdc3e572b8556447fcf35ceb19c4da40c08a05e3da480c0a9",
+    "candidate": "8f635ab52c9a51dbdc3e572b8556447fcf35ceb19c4da40c08a05e3da480c0a9",
+    "identical": true
+  },
+  {
+    "position": 16320,
+    "bytes": 52691548,
+    "sha256": "b9b08bfe2a08f8dcc3bab617594d985a44e0c650a7ac506fb9de393da18b37d2",
+    "candidate": "b9b08bfe2a08f8dcc3bab617594d985a44e0c650a7ac506fb9de393da18b37d2",
+    "identical": true
+  }
+]

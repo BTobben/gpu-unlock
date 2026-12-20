@@ -1,0 +1,72 @@
+[
+  {
+    "position": 8096,
+    "bytes": 52691548,
+    "sha256": "3d645540b4501a605c3ad281cc34b7b787173a14b11f74aa25a025f509cb9e39",
+    "candidate": "3d645540b4501a605c3ad281cc34b7b787173a14b11f74aa25a025f509cb9e39",
+    "identical": true
+  },
+  {
+    "position": 8096,
+    "bytes": 52691548,
+    "sha256": "1fa78859d8b247008f789b6079d7ffc2d9570cf922e9e216a51c84911a6d9a37",
+    "candidate": "1fa78859d8b247008f789b6079d7ffc2d9570cf922e9e216a51c84911a6d9a37",
+    "identical": true
+  },
+  {
+    "position": 8128,
+    "bytes": 52691548,
+    "sha256": "173bca17107860c4a05cdb396f1ad79f2c6ad22d73c1c6a56730dd1888a3c683",
+    "candidate": "173bca17107860c4a05cdb396f1ad79f2c6ad22d73c1c6a56730dd1888a3c683",
+    "identical": true
+  },
+  {
+    "position": 8096,
+    "bytes": 52691548,
+    "sha256": "c569fb78de00686556b0fbbe6a3e1448fe6352920e3f03b8b6387785e4aeddf2",
+    "candidate": "c569fb78de00686556b0fbbe6a3e1448fe6352920e3f03b8b6387785e4aeddf2",
+    "identical": true
+  },
+  {
+    "position": 8128,
+    "bytes": 52691548,
+    "sha256": "bf7f7445ba1ac5b40c6367b5cb8e5cb50784441e181f8b1fb8119fed17687b06",
+    "candidate": "bf7f7445ba1ac5b40c6367b5cb8e5cb50784441e181f8b1fb8119fed17687b06",
+    "identical": true
+  },
+  {
+    "position": 16288,
+    "bytes": 52691548,
+    "sha256": "1fbf663f27e7482bf357a79ddf393e1039e6edd9d5a2c8476887e2e2c5b841c6",
+    "candidate": "1fbf663f27e7482bf357a79ddf393e1039e6edd9d5a2c8476887e2e2c5b841c6",
+    "identical": true
+  },
+  {
+    "position": 16288,
+    "bytes": 52691548,
+    "sha256": "51e87fcfabe2f3b66062fb126e12f5b0627ac0f6316412b0d46c1e887e882d70",
+    "candidate": "51e87fcfabe2f3b66062fb126e12f5b0627ac0f6316412b0d46c1e887e882d70",
+    "identical": true
+  },
+  {
+    "position": 16320,
+    "bytes": 52691548,
+    "sha256": "f35bf90e5243d433557785f308a4e64f8912920b8050410eb550663ba696d71a",
+    "candidate": "f35bf90e5243d433557785f308a4e64f8912920b8050410eb550663ba696d71a",
+    "identical": true
+  },
+  {
+    "position": 16288,
+    "bytes": 52691548,
+    "sha256": "bdc3d7e8a3d5696c1f96fc72805c3437649b97ab19fdf267173bcb9903be7b74",
+    "candidate": "bdc3d7e8a3d5696c1f96fc72805c3437649b97ab19fdf267173bcb9903be7b74",
+    "identical": true
+  },
+  {
+    "position": 16320,
+    "bytes": 52691548,
+    "sha256": "9bee964140f0b29371764b704b8eee179881dbe081bfac105cf3351fcd4d947f",
+    "candidate": "9bee964140f0b29371764b704b8eee179881dbe081bfac105cf3351fcd4d947f",
+    "identical": true
+  }
+]
