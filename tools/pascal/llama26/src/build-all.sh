@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export S="$(cd "$(dirname "$0")" && pwd)"
+export B="${B:-$PWD/llama-b13525}" C="${C:-$PWD/cudart-llama-b13525-bin-ubuntu-cuda-12.8-x64}"
+if [[ ! -d llama ]];then
+    git clone --depth 1 --branch b13525 https://github.com/ggml-org/llama.cpp.git llama
+fi
+test "$(git -C llama rev-parse HEAD)" = a902b6a890a9cbbe706046171c6a4c495ee26b84
+if [[ ! -d "$B" && ! -d "$C" ]];then bash -eu "$S/runtime.sh";fi
+export LD_LIBRARY_PATH="$B:$C"
+if [[ ! -d cuda ]];then
+    python3 "$S/toolkit.py"
+    bash "$S/arch-headers.sh"
+fi
+for part in build-audit build4 build-graphs build-pick build-server22 build-bpe22 build-tokenize22 build22 build-bpe23 build-server23 build-prefix23 build-server24 build-attention24 build-server25 build-gdn25 build-micro25 build-attention26 build-fuse26 build-prefix26 build-more26 build-micro26;do bash "$S/$part.sh";done
+g++-14 -O3 -mavx -std=c++17 -Illama/include -Illama/ggml/include "$S/test_top20.cpp" -o test_top20
+./test_top20
+mkdir -p linux-x64
+cp more26.so fuse26.so check26.so prefix26.so attention26.so micro26 tokenize22 micro25 audit.so bpe22.so server22.so q4phase22.so bpe23.so server23.so extra4.so prefix23.so server24.so attention24.so attention24lite.so gdn25.so server25.so graphs.so pick20.so linux-x64/
+(cd linux-x64;sha256sum *.so tokenize22 micro25 micro26 >SHA256SUMS)
