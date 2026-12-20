@@ -3,14 +3,14 @@ import urllib.request as web,urllib.error,hashlib,socket
 tag=sys.argv[1]
 stock=tag.startswith('stock')
 kv='f16'
-server=str(B/'llama-server') if stock else {'attention':'./pascal-server','single':'./server16','neural':'./server16'}.get(tag,'./server17')
+server=str(B/'llama-server') if stock else ('./server17' if tag in ('direct','duo','trio') else './server18')
 with socket.socket() as sock:
     sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
 alias='pascal-qwen'
 root='http://127.0.0.1:'+str(port)
 ram=0
 args=[server,'--offline','-m',gguf[0],'--host','127.0.0.1','--port',str(port),'--alias',alias,'--no-ui','--cors-origins','localhost','--no-context-shift','-np','1','-c','16640','-ngl','99','-b','128','-ub','128','-t','8','-fa','on','-ctk',kv,'-ctv',kv,'--cache-ram',str(ram),'--ctx-checkpoints','0','--fit','off','--temp','0','--seed','61','--no-warmup']
-if tag in ('duo','trio','neural','single'):args+=['--spec-type','ngram-simple','--spec-ngram-simple-size-m','3']
+if tag in ('duo','trio','base','fast','pair','pick','recheck'):args+=['--spec-type','ngram-simple','--spec-ngram-simple-size-m','3']
 logenv=dict(os.environ,LD_PRELOAD=str(Path('audit.so').resolve()),TRACE14=str(Path(tag+'.f32').resolve()))
 p=sp.Popen(args,stdout=sys.stderr,env=logenv)
 def stop(*unused):
@@ -78,6 +78,7 @@ def long():
             d=z['timings'];n=z['tokens_predicted']
             assert z['tokens_evaluated']==depth and n==d['predicted_n'] and 1<n<=128
             record(dict(name=key,depth=depth,kv=kv,prompt_digest=hashlib.sha256(json.dumps(ids).encode()).hexdigest(),prompt_n=z['tokens_evaluated'],cached=z.get('tokens_cached'),timings=d,rate=(n-1)*1000/d['predicted_ms'],text=z['content'],ids=z.get('tokens',[]),wall=wall))
+        if tag=='recheck':return
         # Identical shared source, independent questions, no generated answers in later requests.
         selected=[0,1,2] if depth==8192 else [0,2,4]
         queries=[]

@@ -5,10 +5,9 @@ o=Path(os.environ['O'])
 def obj(name):return json.loads((o/name).read_text())
 summary=obj('summary.json')
 runs=summary['pooled']
-new=['single','neural','duo','trio']
-base=['attention','direct']
-mode={'single':'single','neural':'neural','duo':'single','trio':'neural'}
-tags=['stock']+base+new
+new=['duo','base','fast','trio','pair','pick']
+mode={k:('neural' if k in ('trio','pair') else 'single') for k in new}
+tags=['stock']+new
 assert sorted(runs)==sorted(tags)
 raw={k:[json.loads(s) for s in (o/'raw'/(k+'.jsonl')).read_text().splitlines()] for k in tags}
 trace={k:obj('checks/'+k+'.trace.json') for k in tags}
@@ -26,21 +25,29 @@ for k in tags:
         equal_short=sum(a['text']==b['text'] for a,b in zip(raw[k],raw['stock']) if 'expected' in a),
         correct=sum(a.get('ok',False) for a in raw[k]))
 assert all(checks[k]['equal_logits'] and checks[k]['equal_texts']==10 and checks[k]['equal_short']==17 for k in tags)
-assert all(v.get('kv','f16')=='f16' and not v['timings'].get('draft_n',0) for k in ('stock','attention','direct') for v in raw[k])
+assert all(v.get('kv','f16')=='f16' and not v['timings'].get('draft_n',0) for k in ('stock',) for v in raw[k])
 for name in tags:
     assert all(v.get('kv','f16')=='f16' for v in raw[name])
 runtime=(o/'checks/runtime.txt').read_text()
 
 used={};predict={}
 for tag in tags[1:]:
-    section=re.split(r'^(?:stock|attention|direct|neural|single|duo|trio|probe17|profile17|api-[a-z]+)$',runtime.split('\n'+tag+'\n',1)[1],flags=re.M)[0]
+    section=re.split(r'^(?:stock|base|pick|fast|pair|duo|trio|matrix|replica|validation|recheck|api-[a-z]+)$',runtime.split('\n'+tag+'\n',1)[1],flags=re.M)[0]
     result=re.search(r'P15 q4=(\d+),(\d+),(\d+) shared_head=(\d+) split=(\d+) grouped=(\d+),(\d+),(\d+)',section)
     assert result,tag
-    if tag in ('direct','duo','trio'):assert 'P17 modes=15,18,18' in section
+    assert 'P17 modes=15,18,18' in section
     a,b,c,h,f,x,y,z=map(int,result.groups())
-    assert a and x and (b>0)==(h>0)==(y>0)==(tag not in base)
+    assert a and x and b and h and y and (c>0)==(z>0)==(mode[tag]=='neural')
     used[tag]=dict(q4_calls=[a,b,c],head_calls=h,split_calls=f,grouped_attention_calls=[x,y,z])
-    if tag not in new:continue
+    if tag in ('base','pick','fast','pair'):
+        greedy=tag!='base'
+        small=tag in ('fast','pair')
+        assert f'P18 head=6,6,4 small={int(small)} greedy={int(greedy)}' in section
+        assert 'P14 pack tensors=197' in section and 'P14 restore tensors=197' in section
+        gpu,host=map(int,re.search(r'P18 sampler backend=(\d+) host=(\d+)',section).groups())
+        counts=list(map(int,re.search(r'P18 proposal_q4=(\d+),(\d+)',section).groups()))
+        assert (gpu>0)==greedy and (host>0)!=greedy and (sum(counts)>0)==small
+        used[tag].update(backend_choices=gpu,host_choices=host,draft_q4=counts)
     assert 'P16 draft loaded mode='+mode[tag] in section
     # The server reports the previous request at the next begin() or exit.
     events=re.findall(r'P16 steps=(\d+) refresh=(\d+) discard=(\d+) ms=([\d.]+) widths=([\d,]+) accepted=([\d,]+)',section)
@@ -69,7 +76,7 @@ for tag in tags[1:]:
         predict[tag][depth]=dict(requests=entries,**{k:total(k) for k in entries[0] if k!='name'},
            ms_per_step_draft=total('draft_ms')/a['steps'],ms_per_step_rest=(a['ms']-total('draft_ms'))/a['steps'],
            tps_without_draft_cost=635000/(a['ms']-total('draft_ms')))
-for newtag,old in [('duo','single'),('trio','neural')]:
+for newtag,old in [('base','duo')]:
     for a,b in zip(raw[newtag],raw[old],strict=True):
         for key in ['draft_n','draft_n_accepted']:assert a['timings'].get(key)==b['timings'].get(key)
     for d in (8192,16384):
@@ -81,13 +88,18 @@ api_tags=['api-'+k for k in tags[1:]]
 for f in api_tags:
     api=obj('checks/'+f+'.json')
     assert api['stream_equal'] and api['missing_key']==401 and api['temperature_06_no_draft']
-    assert api['chat']==obj('checks/api-direct.json')['chat']
-    assert (api['draft']>0)==(f not in ('api-attention','api-direct'))
+    assert api['chat']==obj('checks/api-duo.json')['chat']
+    assert api['draft']>0
 cond=list(csv.DictReader((o/'driver/conditions.csv').open()))
-assert {row['run'] for row in cond}-{'probe15'}==set(tags+api_tags+['probe17','profile17','replica'])
+assert {row['run'] for row in cond}==set(tags+api_tags+['matrix','replica','validation','recheck'])
 assert all(r['mode_after']==r['mode_before']==r['mode_used'] for r in cond)
 for row in summary['telemetry'].values():assert row['max_temp']<81 and row['min_free']>=140
 assert all(hashlib.sha256((o/'linux-x64'/f).read_bytes()).hexdigest()==h for h,f in (s.split() for s in (o/'linux-x64/SHA256SUMS').read_text().splitlines()))
-report=dict(kernels=kernels,precision=checks,dispatch=used,predictor=predict)
+from recheck import analyse
+sensitivity=obj('checks/recheck.json')
+assert sensitivity['rows']==664
+assert sensitivity['sha256_per_request']==[r['sha256'] for r in trace['stock']['requests'][:14]]
+assert all(sensitivity[k]==v for k,v in analyse().items())
+report=dict(sensitivity=sensitivity,kernels=kernels,precision=checks,dispatch=used,predictor=predict)
 (o/'controle.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(checks,indent=2))

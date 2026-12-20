@@ -22,12 +22,11 @@ export CUDA_CACHE_PATH="$PWD/cache" XDG_CACHE_HOME="$PWD/cache" PYTHONDONTWRITEB
 mkdir -p cache
 for x in ${!LLAMA_ARG_@} ${!GGML_CUDA_@};do unset "$x";done
 unset MICRO14 TRACE14 PASCAL14
-profile=${PASCAL_MODE17:-duo}
+profile=${PASCAL_MODE18:-pick}
 case "$profile" in
-    attention) binary=pascal-server15;program=pascal-server15;;
-    neural|single) binary=server16;program=pascal-server16;;
-    direct|duo|trio) binary=server17;program=pascal-server17;;
-    *) echo "Kies attention, single, neural, direct, duo of trio." >&2;exit 2;;
+    duo|trio) binary=server17;program=pascal-server17;;
+    fast|base|pick|pair) binary=server18;program=pascal-server18;;
+    *) echo "Kies duo, trio, base, pick, fast of pair." >&2;exit 2;;
 esac
 port=${PASCAL_PORT:-8080}
 kv=f16
@@ -50,17 +49,18 @@ if ! cmp -s "$O/linux-x64/$binary" "$program";then
 fi
 python3 "$S/fetch.py" 7B-Q40
 export PASCAL_ATT15=1
-extra=()
-if [[ "$profile" != attention && "$profile" != direct ]];then
-    python3 "$S/fetch.py" draft13
-    case "$profile" in
-        single|duo) export PASCAL_MODE16=single;;
-        neural|trio) export PASCAL_MODE16=neural;;
-    esac
-    export MICRO14=1
-    export PASCAL_DRAFT16="$PWD/models/draft13/qwen2.5-0.5b-instruct-q4_0.gguf"
-    extra=(--spec-type ngram-simple --spec-ngram-simple-size-m 3)
-fi
+python3 "$S/fetch.py" draft13
+case "$profile" in
+    duo|fast|base|pick) export PASCAL_MODE16=single;;
+    trio|pair) export PASCAL_MODE16=neural;;
+esac
+case "$profile" in
+    fast|pair) export PASCAL_PICK18=1 PASCAL_SMALL18=1;;
+    pick) export PASCAL_PICK18=1;;
+esac
+export MICRO14=1
+export PASCAL_DRAFT16="$PWD/models/draft13/qwen2.5-0.5b-instruct-q4_0.gguf"
+extra=(--spec-type ngram-simple --spec-ngram-simple-size-m 3)
 case "${1:-start}" in
   prepare) exit 0;;
   start) ;;

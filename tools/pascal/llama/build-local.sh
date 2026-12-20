@@ -15,23 +15,18 @@ if [[ ! -d cuda ]];then
 fi
 source "$S/flags.sh"
 bash "$S/build.sh"
-bash "$S/probebuild.sh"
+bash "$S/microbuild.sh"
 inc=(-Illama/include -Illama/ggml/include)
 g++-14 -O2 -std=c++17 -fPIC -shared "${inc[@]}" "$S/audit.cpp" -ldl -o audit.so
 g++-14 -O3 -mavx -std=c++17 "${inc[@]}" "$S/test_top.cpp" -o test_top
 ./test_top
-g++-14 -O3 -std=c++17 -DQ4_ONLY "${inc[@]}" -Illama/src -Icuda/include -c "$S/switch15.cpp" -o switch15.o
-g++-14 -O3 -mavx -std=c++17 "${inc[@]}" -Illama/src -Illama/common -Illama/vendor -c "$S/server15.cpp" -o server15.o
-"${nvcc[@]}" -use_fast_math -DSINGLE_PROFILE -c "$S/attention15.cu" -o attention15.o
-link_reference() {
-    g++-14 -o "$1" server15.o -Wl,-E matrix15.o switch15.o "$2" -ldl "${libs[@]}" -lllama-server-impl -lllama-common -lllama
-}
-link_reference pascal-server15 attention15.o
-"${nvcc[@]}" -use_fast_math -c "$S/attention15.cu" -o combined.o
-g++-14 -O3 -mavx -std=c++17 "${inc[@]}" -Illama/src -Illama/common -Illama/vendor -c "$S/server16.cpp" -o server16.o
-g++-14 -o server16 server16.o -Wl,-E matrix15.o switch.o combined.o -ldl "${libs[@]}" -lllama-server-impl -lllama-common -lllama
+# Extract the exact previous implementation without touching the working tree.
+prev="$(mktemp -d "$PWD/reference17.XXXXXXXX")"
+trap 'rm -r -- "$prev"' EXIT
+git -C "$(git -C "$S" rev-parse --show-toplevel)" archive b0c3e9caef58d5b1a6e7f3eda565686d842fef09:tools/pascal/llama/src | tar -xf - -C "$prev"
+bash "$prev/build.sh"
 dest="$S/../linux-x64"
 mkdir -p "$dest"
-bins=(audit.so pascal-server15 server16 server17 probe17 profile17)
+bins=(audit.so server17 server18 test18)
 install -m755 "${bins[@]}" "$dest/"
 (cd "$dest"; sha256sum "${bins[@]}" >SHA256SUMS)

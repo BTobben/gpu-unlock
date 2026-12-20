@@ -6,6 +6,8 @@ struct Draft16 {
     llama_model *model=nullptr;
     llama_context *ctx=nullptr;
     Vec cached;
+    llama_sampler *greedy=nullptr;
+    unsigned long gpu_choices=0,host_choices=0;
     int start=0,steps=0,rebuilt=0,discarded=0,width[4]={},hist[4]={};
     double elapsed=0;
     const char* mode=getenv("PASCAL_MODE16");
@@ -20,13 +22,24 @@ struct Draft16 {
         auto cp=llama_context_default_params();
         cp.n_ctx=1024;cp.n_batch=256;cp.n_ubatch=256;cp.n_threads=4;cp.n_threads_batch=4;
         cp.flash_attn_type=LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        // Argmax belongs to the proposal model only. The 7B sampler is unchanged.
+        llama_sampler_seq_config seq{};
+        if(getenv("PASCAL_PICK18")){
+            greedy=llama_sampler_chain_init(llama_sampler_chain_default_params());
+            llama_sampler_chain_add(greedy,llama_sampler_init_greedy());
+            seq.seq_id=0;seq.sampler=greedy;
+            cp.samplers=&seq;cp.n_samplers=1;cp.n_outputs_max_per_seq=1;
+        }
         ctx=llama_init_from_model(model,cp);
         if(!ctx)abort();
         fprintf(stderr,"P16 draft loaded mode=%s\n",mode?mode:"adaptive");
     }
     void close(){
         if(ctx)llama_free(ctx);
+        if(greedy)llama_sampler_free(greedy);
+        greedy=nullptr;
         if(model)llama_model_free(model);
+        fprintf(stderr,"P18 sampler backend=%lu host=%lu\n",gpu_choices,host_choices);
         ctx=nullptr;model=nullptr;
     }
     void begin(int size){
@@ -98,7 +111,7 @@ struct Draft16 {
         for(;j<end;j++)if(l[j]==best)return j;
         return -1;
     }
-    void propose(const Vec &p,T last,int limit,Vec &out,double recent){
+    void propose(const Vec &p,T last,int limit,Vec &out){
         if(limit<=0)return;
         load();
         auto t0=Clock::now();
@@ -106,20 +119,20 @@ struct Draft16 {
         if(!strcmp(mode,"single"))limit=1;
         for(int i=0;i<limit;i++){
             // Only the last input requests output in llama_batch_get_one.
-            auto l=llama_get_logits(ctx);
-            if(!l)abort();
-            float gap=0;
-            T id=best_id(l,gap);
-            if(id<0)break;
-            if(!strcmp(mode,"adaptive")){
-                // A second verification column pays only if both guesses survive.
-                // Raise the bar when the recent first-position hit rate drops.
-                if(i==1 && gap<.45f)break;
-                if(i==0 && gap<.16f)break;
+            T id=LLAMA_TOKEN_NULL;
+            if(greedy){
+                id=llama_get_sampled_token_ith(ctx,-1);
+                if(id!=LLAMA_TOKEN_NULL)gpu_choices++;
             }
+            if(id==LLAMA_TOKEN_NULL){
+                const float *l=llama_get_logits(ctx);
+                if(!l)abort();
+                float gap=0;id=best_id(l,gap);
+                host_choices++;
+            }
+            if(id<0 || id>=151643)break;
             out.push_back(id);
             if(i+1==limit)break;
-            if(!strcmp(mode,"adaptive") && gap < std::clamp(2.0-2.0*recent,.45,1.8))break;
             cached.push_back(id);
             evaluate(int(cached.size())-1);
         }

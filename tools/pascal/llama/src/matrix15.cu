@@ -5,6 +5,8 @@
 #include "vecdotq.cuh"
 #include "stripe.cuh"
 #include "head15.cuh"
+#include "variants18.cuh"
+#include "draft18.cuh"
 bool dispatch15(ggml_backend_cuda_context&,ggml_tensor*);
 #include "fattn.cuh"
 #include <dlfcn.h>
@@ -12,9 +14,10 @@ bool dispatch15(ggml_backend_cuda_context&,ggml_tensor*);
 #include <cstring>
 #include <cstdio>
 bool packed(void*);
+static long proposals18[2];
 static long counts[3],head,split,att[3];
 struct Monitor14{
-    ~Monitor14(){fprintf(stderr,"P15 q4=%ld,%ld,%ld shared_head=%ld split=%ld grouped=%ld,%ld,%ld\n",counts[0],counts[1],counts[2],head,split,att[0],att[1],att[2]);}
+    ~Monitor14(){fprintf(stderr,"P18 proposal_q4=%ld,%ld\n",proposals18[0],proposals18[1]);fprintf(stderr,"P15 q4=%ld,%ld,%ld shared_head=%ld split=%ld grouped=%ld,%ld,%ld\n",counts[0],counts[1],counts[2],head,split,att[0],att[1],att[2]);}
 } monitor14;
 int selected(int type,int k,int n){
     if(type==2 && ((k==3584 && (n==3584||n==512||n==18944)) || (k==18944 && n==3584)))return 1;
@@ -22,6 +25,11 @@ int selected(int type,int k,int n){
     return 0;
 }
 void layout14(int type,void* w,int blocks,int k,bool back,cudaStream_t st){
+    if(type==14){
+        if(k!=3584 || blocks!=152064*14)abort();
+        plane_layout(w,152064,back,st);
+        return;
+    }
     if(type!=2)abort();
     if(blocks%(4*(k/32)) || (uintptr_t)w%16)abort();
 #define STRIPE(K) if(back)stripe14<K,true><<<blocks/(4*K),256,0,st>>>((uint4*)w);else stripe14<K,false><<<blocks/(4*K),256,0,st>>>((uint4*)w)
@@ -30,20 +38,31 @@ void layout14(int type,void* w,int blocks,int k,bool back,cudaStream_t st){
     CUDA_CHECK(cudaGetLastError());
 }
 template<int N> void launch14(int k,int rows,const void *w,const block_q8_1 *x,int pitch,float *y,cudaStream_t st){
-    if(rows==152064){head15<N><<<rows/2,dim3(32,4),0,st>>>((const block_q6_K*)w,x,pitch,y);head++;return;}
+    if(rows==152064){
+        vocab18<N>(N==3?4:6,rows,w,x,pitch,y,st);head++;return;
+    }
     counts[N-1]++;
-    if(k==3584)mat14<112,N,2,2,true><<<rows/8,dim3(32,4),0,st>>>((const unsigned char*)w,x,pitch,y,rows);
-    else mat14<592,N,1,2,true><<<rows/4,dim3(32,2),0,st>>>((const unsigned char*)w,x,pitch,y,rows);
+    // Keep the streaming path on shapes where the cache tests were tied.
+    if(k==3584){
+        constexpr int common=N==1?7:8;
+        int choice=rows==512?(N==3?3:0):(rows==18944?common:0);
+        matrix18<112,N>(choice,rows,w,x,pitch,y,st);
+    }else matrix18<592,N>(N==2?8:0,rows,w,x,pitch,y,st);
 }
 void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w,const ggml_tensor *x,
         const ggml_tensor *ids,ggml_tensor *y,const ggml_cuda_mm_fusion_args_host *f){
     static auto ref=reinterpret_cast<decltype(&ggml_cuda_mul_mat_vec_q)>(
             dlsym(RTLD_NEXT,"_Z23ggml_cuda_mul_mat_vec_qR25ggml_backend_cuda_contextPK11ggml_tensorS3_S3_PS1_PK29ggml_cuda_mm_fusion_args_host"));
     if(!ref)abort();
-    bool multi=getenv("MICRO14") && x->ne[1]>=2 && x->ne[1]<=3 && selected(w->type,w->ne[0],w->ne[1])==2;
-    if(!multi&&!packed(w->data)){ref(ctx,w,x,ids,y,f);return;}
+    bool small=getenv("PASCAL_SMALL18") && w->type==GGML_TYPE_Q4_0 && !ids && !f &&
+        ((w->ne[0]==896 && (w->ne[1]==896||w->ne[1]==128||w->ne[1]==4864||w->ne[1]==151936)) ||
+         (w->ne[0]==4864 && w->ne[1]==896)) && x->ne[1]>=1 && x->ne[1]<=2 &&
+         ggml_is_matrix(w) && ggml_is_matrix(x) && ggml_is_matrix(y) &&
+         ggml_is_contiguous(w) && ggml_is_contiguous(x) && ggml_is_contiguous(y) &&
+         x->type==GGML_TYPE_F32 && y->type==GGML_TYPE_F32;
+    if(!small&&!packed(w->data)){ref(ctx,w,x,ids,y,f);return;}
     int k=w->ne[0],rows=w->ne[1],n=x->ne[1];
-    if(!selected(w->type,k,rows)||ids||f||!ggml_is_matrix(w)||!ggml_is_matrix(x)||!ggml_is_matrix(y)||
+    if((!small&&!selected(w->type,k,rows))||ids||f||!ggml_is_matrix(w)||!ggml_is_matrix(x)||!ggml_is_matrix(y)||
        !ggml_is_contiguous(w)||!ggml_is_contiguous(x)||!ggml_is_contiguous(y)||
        y->type!=GGML_TYPE_F32||x->type!=GGML_TYPE_F32||x->ne[0]!=k||y->ne[0]!=rows||y->ne[1]!=n||n<1||n>3)abort();
     auto st=ctx.stream();
@@ -54,6 +73,14 @@ void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w
         tmp.alloc(n*pitch*sizeof(block_q8_1));
         quantize_row_q8_1_cuda(x->data,x->type,tmp.get(),k,x->nb[1]/4,x->nb[2]/4,x->nb[3]/4,pad,n,1,1,st);
         act=tmp.get();
+    }
+    if(small){
+        proposals18[n-1]++;
+#define D18(K,N) proposal18<K,N,4><<<rows/4,dim3(32,4),0,st>>>((const block_q4_0*)w->data,(const block_q8_1*)act,pitch,(float*)y->data,rows)
+        if(k==896){if(n==1)D18(28,1);else D18(28,2);}
+        else {if(n==1)D18(152,1);else D18(152,2);}
+#undef D18
+        CUDA_CHECK(cudaGetLastError());return;
     }
 #define LAUNCH(N) case N:launch14<N>(k,rows,w->data,(const block_q8_1*)act,pitch,(float*)y->data,st);break
     switch(n){LAUNCH(1);LAUNCH(2);LAUNCH(3);default:abort();}
