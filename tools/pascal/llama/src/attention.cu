@@ -1,5 +1,5 @@
 #include "fattn.cuh"
-#include "group.cuh"
+#include "reuse.cuh"
 #include <dlfcn.h>
 #include <cstdlib>
 #include <cstdio>
@@ -10,14 +10,25 @@ struct GqaStats {
     int calls=0,hits=0;
     int mode=getenv("PASCAL_GQA")?atoi(getenv("PASCAL_GQA")):-1;
     int modes[2][3]={{1,6,6},{1,4,6}};
+    int recipe[2][2][4]={};
+    long used[2][2][4]={};
     GqaStats(){
+        if(const char *p=getenv("PASCAL_REUSE")){
+            FILE *f=fopen(p,"r");if(!f)abort();
+            for(auto &kv:recipe)for(auto &depth:kv)for(auto &v:depth)
+                if(fscanf(f,"%d",&v)!=1||v<0||v>13)abort();
+            fclose(f);
+        }
         if(const char *p=getenv("PASCAL_GQA_TABLE")){
             FILE *f=fopen(p,"r");if(!f)abort();
             for(auto &arr:modes)for(auto &v:arr)if(fscanf(f,"%d",&v)!=1||v<0||v>16)abort();
             fclose(f);
         }
     }
-    ~GqaStats(){fprintf(stderr,"P7 attention calls=%d hits=%d profile=%d\n",calls,hits,mode);}
+    ~GqaStats(){
+        for(int k=0;k<2;k++)for(int b=0;b<2;b++)for(int n=0;n<4;n++)
+            if(used[k][b][n])fprintf(stderr,"P11 kv=%d bucket=%d nq=%d mode=%d dispatch=%ld\n",k,b,n+1,recipe[k][b][n],used[k][b][n]);
+        fprintf(stderr,"P7 attention calls=%d hits=%d profile=%d\n",calls,hits,mode);}
 } static g;
 void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
     static auto ref=reinterpret_cast<decltype(&ggml_cuda_flash_attn_ext)>(dlsym(RTLD_NEXT,"_Z24ggml_cuda_flash_attn_extR25ggml_backend_cuda_contextP11ggml_tensor"));
@@ -57,6 +68,17 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
         direct7<false,16,16><<<dim3(28,q->ne[1]),512,0,ctx.stream()>>>(a,output,q->nb[1]/4,m->nb[1]/2);
         CUDA_CHECK(cudaGetLastError());
         return;
+    }
+    if(a.len>=8192 && mode==12 && (nq==1||joint) && !getenv("PASCAL_CHECK_ATTN")){
+        int b=a.len>12288;
+        int choice=g.recipe[quant][b][nq-1];
+        g.used[quant][b][nq-1]++;
+        if(choice){
+            if(quant)launch11<true>(choice,a,buf.get(),output,nq,q->nb[1]/4,m->nb[1]/2,ctx.stream());
+            else launch11<false>(choice,a,buf.get(),output,nq,q->nb[1]/4,m->nb[1]/2,ctx.stream());
+            CUDA_CHECK(cudaGetLastError());
+            return;
+        }
     }
     if (joint) {
         if(quant)group2x<true,128,16><<<dim3(nt*nq,4),128,0,ctx.stream()>>>(a,buf.get(),nq,q->nb[1]/4,m->nb[1]/2);

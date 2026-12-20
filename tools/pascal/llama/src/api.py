@@ -51,7 +51,7 @@ def stop(*unused):
     if unused:sys.exit(1)
 with tempfile.NamedTemporaryFile(dir='.',mode='w') as f:
     f.write(key+'\n');f.flush()
-    env=dict(os.environ,PASCAL_DIR=os.getcwd(),PASCAL_PORT=str(port),PASCAL_KEY_FILE=str(Path(f.name).resolve()))
+    env=dict(os.environ,PASCAL_DIR=os.environ.get('R',os.getcwd()),PASCAL_PORT=str(port),PASCAL_KEY_FILE=str(Path(f.name).resolve()))
     p=sp.Popen(['bash',o/'serve.sh'],env=env,stdout=sys.stderr)
     signal.signal(signal.SIGTERM,stop)
     try:test()

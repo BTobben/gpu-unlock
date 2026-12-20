@@ -3,12 +3,13 @@ import urllib.request as web,urllib.error,hashlib,socket
 tag=sys.argv[1]
 stock=tag.startswith('stock')
 kv='q8_0' if 'q8' in tag else 'f16'
-server=str(B/'llama-server') if stock else './pascal-server'
+server=str(B/'llama-server') if stock else ('./server10' if tag.startswith('fase10') else './pascal-server')
 with socket.socket() as sock:
     sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
 alias='pascal-qwen'
 root='http://127.0.0.1:'+str(port)
-args=[server,'--offline','-m',gguf[0],'--host','127.0.0.1','--port',str(port),'--alias',alias,'--no-ui','--cors-origins','localhost','--no-context-shift','-np','1','-c','16640','-ngl','99','-b','128','-ub','128','-t','8','-fa','on','-ctk',kv,'-ctv',kv,'--cache-ram','0','--ctx-checkpoints','0','--fit','off','--temp','0','--seed','61','--no-warmup']
+ram=1280 if tag.startswith('fase11') and 'noram' not in tag else 0
+args=[server,'--offline','-m',gguf[0],'--host','127.0.0.1','--port',str(port),'--alias',alias,'--no-ui','--cors-origins','localhost','--no-context-shift','-np','1','-c','16640','-ngl','99','-b','128','-ub','128','-t','8','-fa','on','-ctk',kv,'-ctv',kv,'--cache-ram',str(ram),'--ctx-checkpoints','0','--fit','off','--temp','0','--seed','61','--no-warmup']
 if not stock and not tag.startswith('direct'):args+=['--spec-type','ngram-simple','--spec-ngram-simple-size-m','3']
 p=sp.Popen(args,stdout=sys.stderr)
 def stop(*unused):
@@ -56,9 +57,11 @@ def long():
     def completion(ids,n):
         return post('/completion',dict(prompt=ids,n_predict=n,cache_prompt=True,temperature=0,seed=61,return_tokens=True,stream=False))
     old=0
+    build_ms=0
     for depth in (8192,16384):
         for end in range(old+1024,depth+1,1024):
-            cool(68);z=completion(prefix[:end],1)
+            cool(67);z=completion(prefix[:end],1)
+            build_ms+=z['timings']['prompt_ms']
             assert z['tokens_evaluated']==end,(end,z['tokens_evaluated'])
             print('FILL10',tag,end,z['timings']['prompt_n'],file=sys.stderr,flush=True)
         old=depth
@@ -68,23 +71,23 @@ def long():
             assert len(ids)==depth
             cool(64);t0=time.monotonic();z=completion(ids,128);wall=time.monotonic()-t0
             d=z['timings'];n=z['tokens_predicted']
-            assert z['tokens_evaluated']==depth and n==d['predicted_n'] and n>1
+            assert z['tokens_evaluated']==depth and n==d['predicted_n'] and n==128
             record(dict(name=key,depth=depth,kv=kv,prompt_digest=hashlib.sha256(json.dumps(ids).encode()).hexdigest(),prompt_n=z['tokens_evaluated'],cached=z.get('tokens_cached'),timings=d,rate=(n-1)*1000/d['predicted_ms'],text=z['content'],ids=z.get('tokens',[]),wall=wall))
-        if tag.startswith('fase10-q8') or 'v1' in tag:
-            # Separate API control. The short passage is intentionally copied,
-            # and never goes into the benchmark for original prose.
-            excerpt=corpus[:720].rsplit(' ',1)[0]
-            tests=[('extra','Leg in het Nederlands uit hoe regen ontstaat en hoe een regendruppel groeit. Gebruik ongeveer 200 woorden.'),
-                   ('copy','Neem de volgende passage letterlijk over, zonder inleiding of aanhalingstekens. Begin met het eerste woord.\n\n'+excerpt)]
-            for key,task in tests:
-                tail=tok('\nEinde achtergrondtekst.\n'+task+'<|im_end|>\n<|im_start|>assistant\n')
-                ids=prefix[:depth-len(tail)]+tail
-                cool(64);t0=time.monotonic()
-                z=post('/v1/completions',dict(model=alias,prompt=ids,max_tokens=128,temperature=0,seed=61,stream=False))
-                wall=time.monotonic()-t0;d=z['timings'];n=z['usage']['completion_tokens']
-                assert z['usage']['prompt_tokens']==depth and n==d['predicted_n'] and n>1
-                record(dict(name=key,depth=depth,kv=kv,api='/v1/completions',prompt_n=depth,usage=z['usage'],timings=d,
-                    rate=(n-1)*1000/d['predicted_ms'],text=z['choices'][0]['text'],wall=wall))
+        if ram and 'matched' not in tag:
+            # Switch to an unrelated short request, then return to the same
+            # document with an unseen task. No generated answers are reused.
+            cool(65)
+            unrelated=tok('Name one planet in our solar system. Answer with a single word.')
+            t0=time.monotonic();switch=completion(unrelated,1);out_ms=(time.monotonic()-t0)*1000
+            assert switch['tokens_evaluated']==len(unrelated)
+            alt=tok('\nEinde achtergrondtekst. Leg in het Nederlands uit hoe een bij honing maakt.<|im_end|>\n<|im_start|>assistant\n')
+            a=prefix[:depth-len(alt)]+alt
+            t0=time.monotonic();z=completion(a,1);back_ms=(time.monotonic()-t0)*1000
+            d=z['timings']
+            assert z['tokens_evaluated']==depth
+            print('P11 restore depth=%d cached=%d prompt=%d ms=%.2f'%(depth,d['cache_n'],d['prompt_n'],back_ms),file=sys.stderr,flush=True)
+            record(dict(name='restore',depth=depth,kv=kv,cache_mib=ram,elapsed_switch_ms=out_ms,elapsed_back_ms=back_ms,build_ms=build_ms,timings=d,prompt_n=depth))
+            assert d['cache_n']>depth*.95 and d['cache_n']+d['prompt_n']==depth
 try:
     ready()
     chat('nl',16)

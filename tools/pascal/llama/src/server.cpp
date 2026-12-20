@@ -51,7 +51,11 @@ void common_speculative_draft(common_speculative *s){
     auto &p=*d.prompt;
     Vec a(p.end()-std::min<size_t>(p.size(),512),p.end());
     a.push_back(d.id_last);Vec block{d.id_last};
-    index10[lang]->propose(a,block,d.n_max<0?3:std::min(3,d.n_max));
+    // A weak guess requires an extra full scan of the KV cache. At long
+    // context, verify only when the estimated benefit covers that cost.
+    double minimum=0;
+    if(getenv("PASCAL_GATE"))minimum=p.size()>=12288?.22:p.size()>=8191?.15:0;
+    index10[lang]->propose(a,block,d.n_max<0?3:std::min(3,d.n_max),minimum);
     d.result->assign(block.begin()+1,block.end());
     previous=d.result->size();proposed+=previous;
 }

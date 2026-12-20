@@ -4,7 +4,7 @@
 // first prediction and its continuation have sufficiently strong evidence.
 struct Steady:Gram {
     using Gram::Gram;
-    void propose(const Vec &a,Vec &block,int k){
+    void propose(const Vec &a,Vec &block,int k,double minimum=0){
         Vec temp=a;double joint=1;
         for(int p=0;p<k;p++){
             auto m=match9(temp);
@@ -24,7 +24,7 @@ struct Steady:Gram {
                 if(z==best)score=1-(1-score)*(1-h);
                 else if(h>score){best=z;score=h;fromHistory=true;}
             }
-            if(best<0)break;
+            if(best<0||(p==0 && score<minimum))break;
             joint*=score;
             if(p>0&&joint<(p==1?.47:.67))break;
             if(p==0&&recent<.12&&score<.10)break;
