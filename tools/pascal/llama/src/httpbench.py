@@ -3,8 +3,8 @@ import urllib.request as web,urllib.error,hashlib,socket
 tag=sys.argv[1]
 stock=tag.startswith('stock')
 kv='q8_0' if 'q8' in tag else 'f16'
-server=str(B/'llama-server') if stock else ('./server11' if tag.startswith('fase11') else './pascal-server')
-if tag in ('fase12-balanced','fase12-dense-ungated') and Path('server12-base').exists():server='./server12-base'
+server=str(B/'llama-server') if stock else ('./server12' if tag.startswith('fase12') else './pascal-server')
+if tag in ('fase13-single','fase13-joint') and Path('server13-'+tag.split('-')[1]).exists():server='./server13-'+tag.split('-')[1]
 with socket.socket() as sock:
     sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
 alias='pascal-qwen'
@@ -70,7 +70,7 @@ def long():
             assert z['tokens_evaluated']==end,(end,z['tokens_evaluated'])
             print('FILL10',tag,end,z['timings']['prompt_n'],file=sys.stderr,flush=True)
         old=depth
-        for key in ['nl','verhaal','brief']:
+        for key in ['nl','verhaal','brief','water','night']:
             tail=tok('\nEinde achtergrondtekst. Beantwoord de volgende afzonderlijke vraag en negeer de bovenstaande tekst.\n'+questions[key]+'<|im_end|>\n<|im_start|>assistant\n')
             ids=prefix[:depth-len(tail)]+tail
             assert len(ids)==depth
@@ -86,7 +86,7 @@ def long():
             queries.extend([(zone,'nummer',pos,f'Wat is het dossiernummer van project {name}? Geef uitsluitend de zes cijfers.',num),
                 (zone,'plaats',pos,f'In welke stad is project {name} gevestigd? Geef alleen de plaatsnaam.',city)])
         queries.append(('controle','ontbreekt',-1,'Wat is het dossiernummer van project Leisteen? Antwoord met alleen het nummer of ONBEKEND als het niet vermeld is.','ONBEKEND'))
-        if depth==16384 and (tag.endswith('-repeat') or tag in ('fase12-fast','fase12-focus','fase12-dense')):
+        if depth==16384:
             # Additional held-back project and combined retrieval, not part of the 14 core scores.
             queries.extend([('extra','plaats',11620,'Waar is het project IJsvogel gevestigd? Geef alleen de stad.','Haarlem'),
                 ('extra','nummer',11620,'Welk dossier hoort bij IJsvogel? Antwoord met alleen de zes cijfers.','654239'),

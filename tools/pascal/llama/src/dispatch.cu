@@ -1,5 +1,9 @@
 // Qwen2.5 7B b13525. The unselected path stays inside the release library.
 #include "mmvq.cuh"
+#include "common-reduce.cuh"
+#include "vecdotq.cuh"
+#include "columns13.cuh"
+#include "flat.cuh"
 #include "quantize.cuh"
 #include "fusion.cuh"
 #include <dlfcn.h>
@@ -31,6 +35,10 @@ struct Table {
 
 bool packed(void*);
 int selected(int type,int k,int n) {
+    if(getenv("PASCAL_PACK13")){
+        if(type==2 && ((k==896 && (n==4864 || n==896 || n==128)) || (k==4864 && n==896)))return 12;
+        if(type==8 && k==896 && n==151936)return 13;
+    }
     for(int i=0;i<tab.size;i++) {
         const auto &r=tab.rows[i];
         if(r.type==type && r.k==k && r.n==n) return r.mode;
@@ -45,8 +53,10 @@ void launch8(int,int,int,int,const void*,const void*,const void*,int,float*,cuda
 struct Profile8 {
     int fuse=getenv("PASCAL_FUSE")?atoi(getenv("PASCAL_FUSE")):1;
     int head=getenv("PASCAL_HEAD")?atoi(getenv("PASCAL_HEAD")):0;
+    bool joint=getenv("PASCAL_COLUMNS13")!=nullptr;
+    long joined[3]={};
     long gates=0,bias=0,heads=0,multi=0;
-    ~Profile8(){fprintf(stderr,"P8 fusion=%d head=%d gates=%ld bias=%ld heads=%ld multi=%ld\n",fuse,head,gates,bias,heads,multi);}
+    ~Profile8(){fprintf(stderr,"P13 columns2=%ld columns3=%ld columns4=%ld\n",joined[0],joined[1],joined[2]);fprintf(stderr,"P8 fusion=%d head=%d gates=%ld bias=%ld heads=%ld multi=%ld\n",fuse,head,gates,bias,heads,multi);}
 } static cfg;
 // Only opt into llama.cpp's existing graph matching and alias checks for
 // matrices handled by this specialization. Keep other devices/ops untouched.
@@ -54,6 +64,7 @@ bool ggml_cuda_should_fuse_mul_mat_vec_q(const ggml_tensor *t){
     static auto ref=reinterpret_cast<decltype(&ggml_cuda_should_fuse_mul_mat_vec_q)>(
         dlsym(RTLD_NEXT,"_Z35ggml_cuda_should_fuse_mul_mat_vec_qPK11ggml_tensor"));
     if(!ref)abort();
+    if(t->op==GGML_OP_MUL_MAT && t->src[0] && (t->src[0]->ne[0]==896||t->src[0]->ne[0]==4864) && packed(t->src[0]->data))return false;
     if(cfg.fuse&&t->op==GGML_OP_MUL_MAT&&t->ne[1]==1&&t->ne[2]==1&&t->ne[3]==1&&
        t->src[0]->type==GGML_TYPE_Q4_0 && t->src[1]->type==GGML_TYPE_F32&&t->type==GGML_TYPE_F32&&
        t->src[0]->ne[0]==3584&&ggml_is_contiguous(t->src[1])&&packed(t->src[0]->data)){
@@ -89,7 +100,19 @@ void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w
         act=tmp.get();
     }
     auto dst=(float*)y->data;
-    if(n>1&&(w->type==GGML_TYPE_Q6_K||mode>=21)){
+    if(k==896||k==4864){
+        if(gate||bias)abort();
+        for(int t=0;t<n;t++){
+            auto q=(const block_q8_1*)act+t*pitch;
+            auto mat=(const unsigned char*)w->data;
+            if(w->type==GGML_TYPE_Q8_0)flat<8,28,2,4,4><<<rows/8,dim3(32,4),0,stream>>>(mat,q,dst+t*rows,nullptr);
+            else if(k==896)flat<2,28,1,2,1><<<rows/2,dim3(32,2),0,stream>>>(mat,q,dst+t*rows,nullptr);
+            else flat<2,152,1,2,2><<<rows/2,dim3(32,2),0,stream>>>(mat,q,dst+t*rows,nullptr);
+        }
+    }else if(cfg.joint && n>1 && w->type==GGML_TYPE_Q4_0 && mode==13 && k==3584 && rows==512 && !bias && !gate){
+        project13(n,w->data,act,pitch,dst,stream);
+        cfg.joined[n-2]++;
+    }else if(n>1&&(w->type==GGML_TYPE_Q6_K||mode>=21)){
         if(gate||bias)abort();
         verify9(ctx,n,k,rows,w->data,act,pitch,dst,stream);
     }else if(gate){

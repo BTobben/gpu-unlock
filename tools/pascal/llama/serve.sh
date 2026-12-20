@@ -23,6 +23,11 @@ mkdir -p cache
 for x in ${!LLAMA_ARG_@} ${!GGML_CUDA_@};do unset "$x";done
 lang=${PASCAL_LANGUAGE:-auto}
 port=${PASCAL_PORT:-8080}
+predictor=${PASCAL_PREDICTOR13:-index}
+case "$predictor" in
+  joint|single|duo|packed|index|reuse|legacy) ;;
+  *) echo "Kies joint, single, duo, packed, index, reuse of legacy." >&2;exit 2;;
+esac
 profile=${PASCAL_PROFILE12:-focus}
 case "$profile" in
   focus) cache=mixed; attention=focus;;
@@ -48,10 +53,17 @@ fi
 export LD_LIBRARY_PATH="$B:$C"
 ln -sf "$B/libggml-cuda.so" libggml-cuda.so
 ln -sf "$B/libggml-cpu-ivybridge.so" libggml-cpu-ivybridge.so
-for file in pascal-server12 index10;do
+for file in pascal-server13 index10;do
     if ! cmp -s "$O/linux-x64/$file" "$file";then install -m755 "$O/linux-x64/$file" "$file";fi
 done
 python3 "$S/fetch.py" 7B-Q40
+export PASCAL_MODE13="$predictor"
+if [[ "$predictor" == packed ]];then export PASCAL_PACK13=1;fi
+if [[ "$predictor" != index && "$predictor" != reuse && "$predictor" != legacy ]];then
+    python3 "$S/fetch.py" draft13
+    export PASCAL_DRAFT13="$PWD/models/draft13/qwen2.5-0.5b-instruct-q4_0.gguf"
+fi
+if [[ "$predictor" != single && "$predictor" != legacy ]];then export PASCAL_COLUMNS13=1;fi
 if ! sha256sum -c --status "$S/index.sha256";then
     bash "$S/corpus.sh"
 fi
@@ -67,7 +79,7 @@ esac
 opt=()
 if [[ -n "$key" ]];then [[ "$key" == /* && -s "$key" ]] || exit 2;opt=(--api-key-file "$key");fi
 files=(models/7B-Q40/*.gguf)
-exec ./pascal-server12 --offline -m "${files[0]}" --host 127.0.0.1 --port "$port" --alias pascal-qwen \
+exec ./pascal-server13 --offline -m "${files[0]}" --host 127.0.0.1 --port "$port" --alias pascal-qwen \
     --no-ui --cors-origins localhost --no-context-shift -np 1 -c 16640 -ngl 99 -b 128 -ub 128 -t 8 -fa on \
     -ctk "$kv" -ctv "$kv" --cache-ram "$ram" --ctx-checkpoints 0 --fit off --temp 0 --seed 61 --no-warmup \
     --spec-type ngram-simple --spec-ngram-simple-size-m 3 "${opt[@]}"

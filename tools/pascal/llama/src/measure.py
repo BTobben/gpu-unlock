@@ -84,7 +84,7 @@ def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
             assert re.search(r"P7 attention calls=\d+ hits=[1-9]",msg)
         if which=='phase8':assert 'P8 ' in msg,msg[-500:]
         if env.get('PASCAL_CPU_WAIT'):assert 'CUDA wait='+env['PASCAL_CPU_WAIT'] in msg
-        if tag.startswith('fase12'):
+        if tag.startswith(('fase12','fase13')):
             alloc=re.findall(r'P12 allocate layer=(\d+) K=(\S+) V=(\S+) bytes=(\d+)',msg)
             assert len(alloc)==28 and all(k==v for l,k,v,b in alloc),('kv',alloc)
             assert sum(k=='q8_0' for l,k,v,b in alloc)==(0 if 'fp16' in tag else 15),alloc
@@ -96,6 +96,6 @@ def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
               connections=env.get('CUDA_DEVICE_MAX_CONNECTIONS','default'),wait=env.get('PASCAL_CPU_WAIT','default'),
               cap_us=diff[0],thermal_us=diff[1],brake_us=diff[2],wall_s=round(time.monotonic()-t0,3)))
         with (o/'checks/runtime.txt').open('a') as f:
-            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','P8 ','P9 ','P10 ','P11 ','P12 ','HTTP10 ','FILL10 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
+            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','P8 ','P9 ','P10 ','P11 ','P12 ','P13 ','HTTP10 ','FILL10 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
         out.replace(dest)
         log.unlink()

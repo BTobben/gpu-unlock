@@ -14,13 +14,16 @@ const std::vector<std::pair<std::string,ggml_tensor*>>& llama_internal_get_tenso
 void permute_pair(void*,int,int,bool,cudaStream_t);
 void permute(int,void*,int,bool,cudaStream_t);
 int selected(int,int,int);
-static std::unordered_set<void*> active;
-bool packed(void* p){return active.count(p)!=0;}
+static std::unordered_set<void*> target_set,draft_set;
+bool packed(void* p){return target_set.count(p)||draft_set.count(p);}
 static void check(cudaError_t v){if(v!=cudaSuccess){fprintf(stderr,"CUDA %s\n",cudaGetErrorString(v));abort();}}
-static bool single=false;
+static bool target_single=false,draft_single=false;
 static void transition(llama_context *ctx,bool next) {
-    // A small draft has its own context and keeps the stock layout.
-    if(llama_model_n_embd(llama_get_model(ctx))!=3584 || llama_model_n_layer(llama_get_model(ctx))!=28)return;
+    const int dim=llama_model_n_embd(llama_get_model(ctx)),depth=llama_model_n_layer(llama_get_model(ctx));
+    bool draft=dim==896 && depth==24 && getenv("PASCAL_PACK13");
+    if(!draft && (dim!=3584 || depth!=28))return;
+    bool &single=draft?draft_single:target_single;
+    auto &active=draft?draft_set:target_set;
     if(next==single)return;
     const auto &list=llama_internal_get_tensor_map(llama_get_model(ctx));
     auto t0=std::chrono::steady_clock::now();
@@ -38,6 +41,7 @@ static void transition(llama_context *ctx,bool next) {
     }
     check(cudaDeviceSynchronize());
     if(!next&&!active.empty())abort();
+    if(draft && cnt!=169)abort();
     single=next;
     double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
     fprintf(stderr,"P6 %s tensors=%d ms=%.3f\n",next?"pack":"restore",cnt,ms);
