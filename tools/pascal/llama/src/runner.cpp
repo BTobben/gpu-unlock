@@ -13,11 +13,11 @@ int main(int argc, char **argv) {
     ggml_backend_load_all();
     llama_backend_init();
     auto mp = llama_model_default_params();
-    mp.n_gpu_layers=99;
+    mp.n_gpu_layers=getenv("LAYERS")?atoi(getenv("LAYERS")):99;
     auto model = llama_model_load_from_file(argv[2],mp);
     if (!model) return 1;
     auto cp = llama_context_default_params();
-    cp.n_ctx=512;
+    cp.n_ctx=256; cp.n_ubatch=128;
     cp.n_batch=128;
     auto ctx = llama_init_from_model(model,cp);
     if (!ctx) return 2;
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
     int len=llama_tokenize(vocab,text,strlen(text),ids.data(),ids.size(),false,false);
     if (len<2 || len>480) return 3;
     printf("step,target,top1,nll,logits_hash\n");
-    for (int i=0;i<len-1;++i) {
+    for (int i=0;i<std::min(48,len-1);++i) {
         auto batch=llama_batch_get_one(&ids[i],1);
         if (llama_decode(ctx,batch)) return 4;
         auto *z=llama_get_logits_ith(ctx,-1);

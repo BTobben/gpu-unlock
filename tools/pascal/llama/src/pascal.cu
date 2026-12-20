@@ -1,87 +1,116 @@
-// Pascal Q8_0 x Q8_1. One warp per row, four signed DP4As per full iteration.
-// Use the same reduction order as the two-warp Pascal MMVQ in b13525.
+// Single-vector K quant experiments for GP104. Reuse b13525's DP4A block
+// products. Preserve the reference reduction tree even for the one-warp case.
 #include "common-context.cuh"
 #include "common-reduce.cuh"
 #include "mmvq.cuh"
-#include "unary.cuh"
 #include "vecdotq.cuh"
+#include <type_traits>
 
-__device__ __forceinline__ float dot8(const block_q8_0 &w, const block_q8_1 &x, int word) {
-    int a = __dp4a(get_int_b2(w.qs, word), get_int_b4(x.qs, word), 0);
-    a = __dp4a(get_int_b2(w.qs, word+1), get_int_b4(x.qs, word+1), a);
-    return (__half2float(w.d) * __low2float(x.ds)) * float(a);
+template<int Q> __device__ __forceinline__ float dot(const void * w, const block_q8_1 * x, int b, int i) {
+    if constexpr (Q == 12) return vec_dot_q4_K_q8_1(w,x,b,i);
+    if constexpr (Q == 13) return vec_dot_q5_K_q8_1(w,x,b,i);
+    return vec_dot_q6_K_q8_1(w,x,b,i);
 }
 
-template<bool gate, int fixed>
-__global__ void pascal_mv(const block_q8_0 *__restrict__ w, const block_q8_1 *__restrict__ x, float *__restrict__ y, int n, int dynamic_blocks,
-                          const float *bias, const block_q8_0 *g) {
-    const int blocks = fixed ? fixed : dynamic_blocks;
-    int row = blockIdx.x * 4 + threadIdx.y;
-    if (row >= n) return;
-    unsigned lane = threadIdx.x, word = 2 * (lane & 3);
-    w += row * blocks;
-    if constexpr (gate) g += row * blocks;
-    float sum[2] = {}, gs[2] = {};
-    #pragma unroll 2
-    for (int i = 0; i < blocks; i += 16) {
-        #pragma unroll
-        for (int part = 0; part < 2; ++part) {
-            int b = i + part*8 + lane/4;
-            if (b >= blocks) continue;
-            sum[part] += dot8(w[b], x[b], word);
-            if constexpr (gate) gs[part] += dot8(g[b], x[b], word);
+template<int Q, int blocks, int warps>
+__global__ void pascal_k(const void *__restrict__ w, const block_q8_1 *__restrict__ x,
+                         float *__restrict__ y, const float *__restrict__ bias, int rows) {
+    constexpr int per_cta = 4/warps;
+    unsigned lane=threadIdx.x, row=blockIdx.x*per_cta + threadIdx.y/warps;
+    unsigned band=lane/16, iqs=(lane%16)*2;
+    unsigned start=row*blocks;
+    float a=0, b=0;
+    if constexpr (warps==1) {
+        #pragma unroll 2
+        for (int j=0;j<blocks;j+=4) {
+            unsigned k=j+band;
+            if (k<blocks) a+=dot<Q>(w,x+k*8,start+k,iqs);
+            if (k+2<blocks) b+=dot<Q>(w,x+(k+2)*8,start+k+2,iqs);
         }
+        a+=b;
+    } else {
+        __shared__ float partial[per_cta][32];
+        unsigned h=threadIdx.y%2;
+        #pragma unroll 2
+        for (unsigned k=band+2*h;k<blocks;k+=4)
+            a+=dot<Q>(w,x+k*8,start+k,iqs);
+        if (h) partial[threadIdx.y/2][lane]=a;
+        __syncthreads();
+        if (h) return;
+        a+=partial[threadIdx.y/2][lane];
     }
-    float out = warp_reduce_sum<32, true>(sum[0] + sum[1]);
-    float gv = 0;
-    if constexpr (gate) gv = warp_reduce_sum<32, true>(gs[0] + gs[1]);
-    if (lane == 0) {
-        if (bias) out += bias[row];
-        if constexpr (gate) out *= ggml_cuda_op_silu_single(gv);
-        y[row] = out;
-    }
+    a=warp_reduce_sum<32,true>(a);
+    if (!lane) y[row]=bias ? a+bias[row] : a;
 }
 
-void pascal_launch(const void *w, const void *x, float *y, int rows, int k, const float *bias,
-                   const void *g, cudaStream_t stream) {
-    dim3 threads(32, 4);
-    int grid = (rows + 3)/4;
-    if (g) pascal_mv<true,0><<<grid,threads,0,stream>>>((const block_q8_0 *)w,
-        (const block_q8_1 *)x,y,rows,k/32,bias,(const block_q8_0 *)g);
-    else {
-        const auto run = [&](auto width) {
-            pascal_mv<false,decltype(width)::value><<<grid,threads,0,stream>>>(
-                (const block_q8_0 *)w,(const block_q8_1 *)x,y,rows,k/32,bias,nullptr);
-        };
-        switch (k) {
-            case 896: run(std::integral_constant<int,28>{}); break;
-            case 4096: run(std::integral_constant<int,128>{}); break;
-            case 4864: run(std::integral_constant<int,152>{}); break;
-            default: run(std::integral_constant<int,0>{});
+bool launch_k(int mode, int type, int k, int rows, const void *w, const void *x, float *y,
+              const float *bias, cudaStream_t stream) {
+    if (rows%4 || rows<4 || (mode!=1 && mode!=2)) return false;
+    auto run=[&](auto q, auto nb) {
+        constexpr int Q=decltype(q)::value, blocks=decltype(nb)::value;
+        const auto *v=static_cast<const block_q8_1 *>(x);
+        if (mode==1) pascal_k<Q,blocks,1><<<rows/4,dim3(32,4),0,stream>>>(w,v,y,bias,rows);
+        else pascal_k<Q,blocks,2><<<rows/2,dim3(32,4),0,stream>>>(w,v,y,bias,rows);
+    };
+    auto width=[&](auto q) {
+        switch(k) {
+            case 1536: run(q,std::integral_constant<int,6>{}); break;
+            case 8960: run(q,std::integral_constant<int,35>{}); break;
+            case 2048: run(q,std::integral_constant<int,8>{}); break;
+            case 11008: run(q,std::integral_constant<int,43>{}); break;
+            case 3584: run(q,std::integral_constant<int,14>{}); break;
+            case 18944: run(q,std::integral_constant<int,74>{}); break;
+            default: return false;
         }
+        return true;
+    };
+    switch(type) {
+        case GGML_TYPE_Q4_K: return width(std::integral_constant<int,12>{});
+        case GGML_TYPE_Q5_K: return width(std::integral_constant<int,13>{});
+        case GGML_TYPE_Q6_K: return width(std::integral_constant<int,14>{});
+        default: return false;
     }
 }
 
-struct Stats {
-    long calls=0, eligible=0, used=0, fused=0;
-    ~Stats() {
-        fprintf(stderr,"PAS_CALLED=%ld ELIGIBLE=%ld CUSTOM=%ld FUSED_GATE=%ld\n",calls,eligible,used,fused);
+struct Plan {
+    struct Choice {int type,k,n,mode;};
+    Choice table[64];
+    int n=0;
+    long calls=0, used[3]={}, warps[3]={};
+    Plan() {
+        const char *path=getenv("PASCAL_TABLE");
+        if (!path) return;
+        FILE *f=fopen(path,"r");
+        if (!f) {perror(path); exit(2);}
+        while(n<64) {
+            auto &r=table[n];
+            if (fscanf(f,"%d%d%d%d",&r.type,&r.k,&r.n,&r.mode)!=4) break;
+            ++n;
+        }
+        fclose(f);
+    }
+    ~Plan() {
+        fprintf(stderr,"K_PLAN calls=%ld q4=%ld q5=%ld q6=%ld one=%ld two=%ld\n",
+            calls,used[0],used[1],used[2],warps[1],warps[2]);
     }
 };
-static Stats stats;
+static Plan plan;
 bool pascal_dispatch(const ggml_tensor *w, const ggml_tensor *x, const ggml_tensor *ids,
-                     ggml_tensor *y, const ggml_cuda_mm_fusion_args_device &f,
-                     const void *q, cudaStream_t stream) {
-    ++stats.calls;
-    if (ids || w->type!=GGML_TYPE_Q8_0 || y->type!=GGML_TYPE_F32 || !ggml_is_matrix(w)
+                     ggml_tensor *y,const ggml_cuda_mm_fusion_args_device &f,
+                     const void *q,cudaStream_t stream) {
+    ++plan.calls;
+    if (!plan.n || ids || f.gate || f.shared_up || f.gate_bias || f.x_scale || f.gate_scale
+        || f.x_bias_type!=GGML_TYPE_F32 || y->type!=GGML_TYPE_F32 || !ggml_is_matrix(w)
         || !ggml_is_vector(x) || !ggml_is_vector(y) || !ggml_is_contiguous(w)
-        || !ggml_is_contiguous(y) || f.shared_up || f.gate_bias || f.x_scale || f.gate_scale
-        || (f.gate && f.glu_op!=GGML_GLU_OP_SWIGLU) || f.x_bias_type!=GGML_TYPE_F32) return false;
-    ++stats.eligible;
-    static const bool enabled = getenv("PASCAL_Q8") && !strcmp(getenv("PASCAL_Q8"),"1");
-    if (!enabled) return false;
-    ++stats.used;
-    stats.fused += !!f.gate;
-    pascal_launch(w->data,q,(float *)y->data,w->ne[1],w->ne[0],(const float *)f.x_bias,f.gate,stream);
-    return true;
+        || !ggml_is_contiguous(y) || w->ne[1]!=y->ne[0]) return false;
+    for (int i=0;i<plan.n;i++) {
+        const auto &r=plan.table[i];
+        if (r.type!=w->type || r.k!=w->ne[0] || r.n!=w->ne[1]) continue;
+        if(!launch_k(r.mode,r.type,r.k,r.n,w->data,q,(float*)y->data,(const float*)f.x_bias,stream))
+            return false;
+        CUDA_CHECK(cudaGetLastError());
+        ++plan.used[r.type-12]; ++plan.warps[r.mode];
+        return true;
+    }
+    return false;
 }
