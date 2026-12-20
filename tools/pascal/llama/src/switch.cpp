@@ -1,4 +1,4 @@
-// Specialised harness, pinned to b13525. One model, one context at a time.
+// Specialised harness, pinned to b13525. One target and one separate draft.
 // Switch layout only at the API boundary, outside any CUDA graph capture.
 #include "llama-batch.h"
 #include "ggml-backend.h"
@@ -24,6 +24,7 @@ static constexpr bool native_head=false;
 #endif
 static void transition(llama_context *ctx,bool next) {
     auto model=llama_get_model(ctx);
+    if(llama_model_n_embd(model)==896 && llama_model_n_layer(model)==24)return; // separate draft model
     if(llama_model_n_embd(model)!=3584 || llama_model_n_layer(model)!=28)abort();
     if(next==single)return;
     const auto &list=llama_internal_get_tensor_map(llama_get_model(ctx));

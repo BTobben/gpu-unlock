@@ -1,3 +1,4 @@
 from measure import *
-for tag,file,mode in [('api','api.json','attention'),('api-combined','api-combined.json','combined')]:
-    run(tag,'cuda',[sys.executable,src/'api.py'],o/'checks'/file,{'PASCAL_MODE15':mode},limit=66,minfree=6000)
+for mode in ('attention','combined','single','neural','adaptive'):
+    tag='api-'+mode
+    run(tag,'cuda',[sys.executable,src/'api.py'],o/'checks'/(tag+'.json'),{'PASCAL_MODE16':mode},limit=66,minfree=6000)

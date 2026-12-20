@@ -11,7 +11,10 @@ def combine(pairs):
     timed=sum(len(r['ids'])-1 for r in x)
     def total(k):return sum(r['timings'].get(k,0) for r in x)
     n=total('draft_n');a=total('draft_n_accepted')
-    return dict(records=len(x),tokens=timed,tps=timed*1000/total('predicted_ms'),wall_tps=(timed+len(x))/sum(r['wall'] for r in x),
+    steps=timed-a
+    assert 0<=a<=n and 0<steps<=timed
+    ms=total('predicted_ms')
+    return dict(records=len(x),steps=steps,accepted_per_step=a/steps,tokens_per_step=timed/steps,ms_per_step=ms/steps,ms=ms,budget_ms_per_step_50=timed*20/steps,tokens=timed,tps=timed*1000/total('predicted_ms'),wall_tps=(timed+len(x))/sum(r['wall'] for r in x),
         low=min(r['rate'] for r in x),high=max(r['rate'] for r in x),draft=n,accepted=a,hit=a/n if n else None,
         same=sum(same(r,b) for r,b in pairs),divergence=[dict(name=r['name'],common=next((i for i,(l,k) in enumerate(zip(r['ids'],b['ids'])) if l!=k),min(len(r['ids']),len(b['ids'])))) for r,b in pairs if not same(r,b)])
 def section(tags,d):
@@ -49,7 +52,7 @@ for tag in sorted(k for k in data if not k.endswith('-repeat')):
 for tag,row in pooled.items():
     for d,z in row.items():
         for group in ('old','new','all'):
-            for refname in ('stock','q4only','attention'):
+            for refname in ('stock','attention','combined'):
                 if refname in pooled:z[group]['vs_'+refname]=100*(z[group]['tps']/pooled[refname][d][group]['tps']-1)
         print(tag,d,*(round(z[k]['tps'],3) for k in ('old','new','all')),round(z['all']['wall_tps'],3),z['all']['same'],z['qa']['correct'],z['extra']['correct'],z['all']['accepted'],z['all']['draft'])
 samples=list(csv.DictReader((o/'driver/sensors.csv').open()))

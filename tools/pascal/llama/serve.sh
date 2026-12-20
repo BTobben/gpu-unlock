@@ -22,12 +22,13 @@ export CUDA_CACHE_PATH="$PWD/cache" XDG_CACHE_HOME="$PWD/cache" PYTHONDONTWRITEB
 mkdir -p cache
 for x in ${!LLAMA_ARG_@} ${!GGML_CUDA_@};do unset "$x";done
 unset MICRO14 TRACE14 PASCAL14
-profile=${PASCAL_MODE15:-attention}
-[[ "$profile" = attention || "$profile" = combined ]] || exit 2
-binary=pascal-server15
-if [[ "$profile" = combined ]];then binary=server-combined;fi
-program=pascal-server15
-if [[ "$profile" = combined ]];then program=pascal-server15-combined;fi
+profile=${PASCAL_MODE16:-attention}
+case "$profile" in
+    attention) binary=pascal-server15;program=pascal-server15;;
+    combined) binary=server-combined;program=pascal-server15-combined;;
+    neural|adaptive|single) binary=server16;program=pascal-server16;;
+    *) echo "Kies attention, combined, single, neural of adaptive." >&2;exit 2;;
+esac
 port=${PASCAL_PORT:-8080}
 kv=f16
 ram=${PASCAL_RAM_MIB:-0}
@@ -60,6 +61,12 @@ if [[ "$profile" = combined ]];then
     fi
     echo "7838eb832916f555954e6190ab30503c1d2327f60a71bbb1907183889a7ce1b7  micro15.bin" | sha256sum --status -c -
     export MICRO14="$PWD/micro15.bin"
+elif [[ "$profile" != attention ]];then
+    python3 "$S/fetch.py" draft13
+    export MICRO14=1 PASCAL_MODE16="$profile"
+    export PASCAL_DRAFT16="$PWD/models/draft13/qwen2.5-0.5b-instruct-q4_0.gguf"
+fi
+if [[ "$profile" != attention ]];then
     extra=(--spec-type ngram-simple --spec-ngram-simple-size-m 3)
 fi
 case "${1:-start}" in

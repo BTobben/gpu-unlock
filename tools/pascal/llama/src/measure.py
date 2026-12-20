@@ -79,6 +79,6 @@ def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
               connections=env.get('CUDA_DEVICE_MAX_CONNECTIONS','default'),wait=env.get('PASCAL_CPU_WAIT','default'),
               cap_us=diff[0],thermal_us=diff[1],brake_us=diff[2],wall_s=round(time.monotonic()-t0,3)))
         with (o/'checks/runtime.txt').open('a') as f:
-            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','P8 ','P9 ','P10 ','P11 ','P12 ','P13 ','P14 ','P15 ','HTTP10 ','FILL10 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
+            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','P8 ','P9 ','P10 ','P11 ','P12 ','P13 ','P14 ','P15 ','P16 ','HTTP10 ','FILL10 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
         out.replace(dest)
         log.unlink()
