@@ -1,0 +1,5 @@
+<|im_start|>system
+Je bent een behulpzame assistent.<|im_end|>
+<|im_start|>user
+Waarom ruikt versgemalen koffie zo sterk en wordt die geur later zwakker? Leg het in begrijpelijke taal uit aan een nieuwsgierige lezer. Schrijf ongeveer 200 woorden in doorlopende Nederlandse tekst, zonder kopjes of lijstjes.<|im_end|>
+<|im_start|>assistant

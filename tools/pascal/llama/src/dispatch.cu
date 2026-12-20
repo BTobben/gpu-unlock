@@ -62,37 +62,7 @@ bool ggml_cuda_should_fuse_mul_mat_vec_q(const ggml_tensor *t){
     }
     return ref(t);
 }
-static void tune_head(const void *w,const void*x,int pitch,float *y,cudaStream_t stream){
-    const char *path=getenv("PASCAL_TUNE");
-    static bool done=false;
-    if(!path||done)return;
-    done=true;
-    FILE *f=fopen(path,"w");if(!f)abort();
-    fprintf(f,"trial,mode,us,bit_equal,max_abs\n");
-    std::vector<float> base(152064),test(152064);
-    auto run=[&](int m){
-        if(!m){if(!launch_k(14,14,3584,152064,w,x,y,nullptr,stream))abort();}
-        else launch8(m,3584,152064,1,w,nullptr,x,pitch,y,stream);
-    };
-    run(0);CUDA_CHECK(cudaMemcpyAsync(base.data(),y,base.size()*4,cudaMemcpyDeviceToHost,stream));
-    CUDA_CHECK(cudaStreamSynchronize(stream));
-    cudaEvent_t a,b;CUDA_CHECK(cudaEventCreate(&a));CUDA_CHECK(cudaEventCreate(&b));
-    std::vector<int> modes{0,1,2,3,4,5,6,7,8};std::mt19937 rng(8107);
-    for(int trial=-1;trial<11;trial++){
-        std::shuffle(modes.begin(),modes.end(),rng);
-        for(int m:modes){
-            CUDA_CHECK(cudaEventRecord(a,stream));
-            for(int j=0;j<3;j++)run(m);
-            CUDA_CHECK(cudaEventRecord(b,stream));
-            CUDA_CHECK(cudaMemcpyAsync(test.data(),y,test.size()*4,cudaMemcpyDeviceToHost,stream));
-            CUDA_CHECK(cudaStreamSynchronize(stream));float ms;
-            CUDA_CHECK(cudaEventElapsedTime(&ms,a,b));float mx=0;
-            for(int j=0;j<152064;j++){if(!std::isfinite(test[j]))abort();mx=fmaxf(mx,fabsf(test[j]-base[j]));}
-            if(trial>=0)fprintf(f,"%d,%d,%.5f,%d,%.9g\n",trial,m,ms*1000/3,!memcmp(test.data(),base.data(),152064*4),mx);
-        }
-    }
-    CUDA_CHECK(cudaEventDestroy(a));CUDA_CHECK(cudaEventDestroy(b));fclose(f);
-}
+#include "verify.cuh"
 void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w,const ggml_tensor *x,
         const ggml_tensor *ids,ggml_tensor *y,const ggml_cuda_mm_fusion_args_host *f) {
     static auto standard=reinterpret_cast<decltype(&ggml_cuda_mul_mat_vec_q)>(
@@ -119,14 +89,15 @@ void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w
         act=tmp.get();
     }
     auto dst=(float*)y->data;
-    if(w->type==GGML_TYPE_Q6_K&&n==1)tune_head(w->data,act,pitch,dst,stream);
-    if(gate){
+    if(n>1&&(w->type==GGML_TYPE_Q6_K||mode>=21)){
+        if(gate||bias)abort();
+        verify9(ctx,n,k,rows,w->data,act,pitch,dst,stream);
+    }else if(gate){
         launch8(cfg.fuse,k,rows,n,w->data,gate,act,pitch,dst,stream);cfg.gates++;
     }else if(w->type==GGML_TYPE_Q6_K && (cfg.head||n>1)){
         if(bias)abort();
         launch8(cfg.head,k,rows,n,w->data,nullptr,act,pitch,dst,stream);cfg.heads++;
-    }else if(n>1&&mode>=21){
-        launch8(0,k,rows,n,w->data,nullptr,act,pitch,dst,stream);
+
     }else for(int t=0;t<n;t++){
         if(!launch_k(mode,w->type,k,rows,w->data,(const block_q8_1*)act+t*pitch,dst+t*rows,bias,stream))abort();
     }

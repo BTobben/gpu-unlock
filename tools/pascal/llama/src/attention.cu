@@ -51,6 +51,11 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
     ggml_cuda_pool_alloc<float> test(ctx.pool());
     float *output=(float*)dst->data;
     if(getenv("PASCAL_CHECK_ATTN"))output=test.alloc(28*128);
+    if (q->ne[1]>1 && mode==16 && !quant && a.len==256 && !getenv("PASCAL_SERIAL")){
+        direct7<false,16,16><<<dim3(28,q->ne[1]),512,0,ctx.stream()>>>(a,output,q->nb[1]/4,m->nb[1]/2);
+        CUDA_CHECK(cudaGetLastError());
+        return;
+    }
     for (int i=0;i<q->ne[1];i++) {
         Inputs part=a;
         part.q=a.q+i*(q->nb[1]/4);

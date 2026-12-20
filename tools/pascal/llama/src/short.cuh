@@ -1,6 +1,10 @@
 // Special case for a short prefix. One block per query head computes
 // scores, softmax and V in one launch. No global partial results.
-template<bool quant,int W,int L> __global__ void direct7(Inputs a,float *out){
+template<bool quant,int W,int L> __global__ void direct7(Inputs a,float *out,int qstep=0,int mstep=0){
+    // Each grid row owns a separate query and its causal mask.
+    a.q+=blockIdx.y*qstep;
+    a.mask+=blockIdx.y*mstep;
+    out+=blockIdx.y*3584;
     const int tid=threadIdx.x, lane=tid%32,warp=tid/32,head=blockIdx.x,h=head/7;
     const int d0=tid%L;
     __shared__ float score[256],maxes[W],den[W],part[W/2][128];

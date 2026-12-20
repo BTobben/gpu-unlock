@@ -14,6 +14,7 @@ using T=llama_token;
 using Vec=std::vector<T>;
 using Clock=std::chrono::steady_clock;
 double elapsed(Clock::time_point t){return std::chrono::duration<double>(Clock::now()-t).count();}
+#include "policy.h"
 struct Net {
     llama_model *m;
     llama_context *c;
@@ -43,8 +44,13 @@ struct Net {
     }
     T top(int row=-1){
         float *a=llama_get_logits_ith(c,row);assert(a);
-        int best=0;
-        for(int i=1;i<n;i++)if(a[i]>a[best])best=i;
+        // AVX-friendly scan with deterministic first-index tie breaking.
+        float maxima[8];std::copy_n(a,8,maxima);
+        for(int i=8;i<n-7;i+=8)
+            for(int j=0;j<8;j++)maxima[j]=a[i+j]>maxima[j]?a[i+j]:maxima[j];
+        float mx=*std::max_element(maxima,maxima+8);
+        for(int i=n-n%8;i<n;i++)mx=std::max(mx,a[i]);
+        int best=std::find(a,a+n,mx)-a;assert(best<n);
         assert(std::isfinite(a[best]));return best;
     }
     void trim(int keep){
@@ -88,6 +94,37 @@ int main(int argc,char **argv){
         d->warm(a);
     }
     t.warm(a);
+    if(getenv("PASCAL_EVENTS")){
+        assert(pre>=9);
+        t.eval(a.data(),2,true);t.eval(a.data()+2,3,true);t.eval(a.data()+5,4,true);
+        puts("timings complete");return 0;
+    }
+    char algo=getenv("PASCAL_ALGO")?*getenv("PASCAL_ALGO"):'d';
+    Policy policy(algo);
+    if(getenv("PASCAL_FIX")){
+        // Timed, controlled batched evaluation of identical, previously fixed IDs.
+        // Never used to propose tokens or measure production generation.
+        assert(pre>=40);
+        for(int b=1;b<=4;b++){
+            llama_memory_clear(llama_get_memory(t.c),true);t.pos=0;
+            t.eval(a.data(),b,true);
+            for(int rep=0;rep<12;rep++){
+                auto tic=Clock::now();
+                t.eval(a.data()+(rep*b)%(pre-b),b,true);
+                double ms=1000*elapsed(tic);
+                unsigned long long hash=14695981039346656037ull;
+                for(int r=0;r<b;r++){
+                    auto z=llama_get_logits_ith(t.c,r);
+                    for(int i=0;i<t.n;i++){
+                        assert(std::isfinite(z[i]));unsigned bits;memcpy(&bits,&z[i],4);
+                        hash=(hash^bits)*1099511628211ull;
+                    }
+                }
+                printf("%d,%d,%.6f,%016llx\n",b,rep,ms,hash);
+            }
+        }
+        return 0;
+    }
     auto start=Clock::now();
     if(d)d->prompt(a);
     t.prompt(a);a.push_back(t.top());
@@ -98,8 +135,18 @@ int main(int argc,char **argv){
         int old=a.size()-1;assert(t.pos==old);
         int maxk=std::min(k,cap-(old+1-pre)-1);
         auto tic=Clock::now();Vec block{a.back()};
-        if(d){
-            for(int j=0;j<maxk;++j){
+        bool adaptive=algo=='a'||algo=='c'||algo=='l';
+        bool used=false;
+        if(adaptive && maxk){
+            Match m=match9(a);int count=policy.width(m,maxk);
+            if(count)policy.copy(a,block,m,count);
+        }
+        bool allow=d&&block.size()==1&&maxk;
+        if(adaptive&&allow&&policy.cool>0){--policy.cool;policy.skips++;allow=false;}
+        if(allow){
+            int budget=adaptive?1:maxk;
+            if(algo=='c'&&policy.recent>=.72)budget=std::min(2,maxk);
+            for(int j=0;j<budget;++j){
                 int end=old+block.size();
                 Vec b;
                 for(int i=d->pos;i<end;i++){
@@ -107,14 +154,26 @@ int main(int argc,char **argv){
                     assert(id>=0&&id<d->n&&!strcmp(llama_vocab_get_text(d->v,id),llama_vocab_get_text(t.v,id)));
                     b.push_back(id);
                 }
-                d->eval(b.data(),b.size());++dcalls;
+                for(int off=0;off<int(b.size());off+=128){
+                    d->eval(b.data()+off,std::min<int>(128,b.size()-off));++dcalls;
+                }
                 T z=d->top();
                 if(z>=t.n||strcmp(llama_vocab_get_text(d->v,z),llama_vocab_get_text(t.v,z))||llama_vocab_is_eog(t.v,z))break;
-                block.push_back(z);
+                block.push_back(z);used=true;policy.model++;
+                if(adaptive&&int(block.size())<=maxk){
+                    Vec temp=a;temp.insert(temp.end(),block.begin()+1,block.end());
+                    Match m=match9(temp);
+                    int left=maxk+1-block.size();
+                    int w=policy.width(m,left,true);
+                    if(w){policy.copy(temp,block,m,w);break;}
+                }
             }
-        }else if(maxk){
+        }else if(!adaptive&&maxk&&!d){
             auto next=lookup(a,maxk);block.insert(block.end(),next.begin(),next.end());
         }
+        assert(int(block.size())<=maxk+1);
+        policy.by[block.size()-1]++;
+        int before=accepted;
         draft_s+=elapsed(tic);proposed+=block.size()-1;
         tic=Clock::now();t.eval(block.data(),block.size(),true);++steps;
         for(int j=0;j<int(block.size());j++){
@@ -122,6 +181,7 @@ int main(int argc,char **argv){
             if(j+1==int(block.size())||z!=block[j+1]||llama_vocab_is_eog(t.v,z))break;
             accepted++;
         }
+        policy.observe(accepted-before,used);
         int keep=a.size()-1;if(t.pos>keep)rollbacks++;
         t.trim(keep);if(d)d->trim(keep);
         verify_s+=elapsed(tic);
@@ -130,6 +190,7 @@ int main(int argc,char **argv){
     int stop=llama_vocab_is_eog(t.v,a.back()),emitted=int(a.size())-pre-stop;
     assert(emitted>1&&emitted+stop-1==steps+accepted);
     printf("{\"prompt_tokens\":%d,\"tokens\":%d,\"eog\":%d,\"k\":%d,\"steps\":%d,\"draft_calls\":%d,\"rollbacks\":%d,\"proposed\":%d,\"accepted\":%d,",pre,emitted,stop,k,steps,dcalls,rollbacks,proposed,accepted);
+    printf("\"widths\":[%d,%d,%d,%d],\"from_history\":%d,\"from_draft\":%d,\"cooldown_steps\":%d,",policy.by[0],policy.by[1],policy.by[2],policy.by[3],policy.ngram,policy.model,policy.skips);
     printf("\"prefill_s\":%.8f,\"generation_s\":%.8f,\"draft_s\":%.8f,\"verify_s\":%.8f,\"tps\":%.6f,\"total_tps\":%.6f,\"ids\":[",ttft,sec,draft_s,verify_s,(emitted-1)/sec,emitted/(ttft+sec));
     for(int j=pre;j<int(a.size());j++)printf("%s%d",j==pre?"":",",a[j]);
     printf("],\"text\":\"");

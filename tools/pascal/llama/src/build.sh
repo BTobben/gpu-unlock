@@ -13,22 +13,26 @@ for f in pascal attention dispatch optim;do
     fi
     if [[ "$f" == attention && "${1:-}" == pre ]];then exit;fi
 done
-for f in runner switch;do
-    g++-14 -O3 -std=c++17 -Illama/include -Illama/src -Illama/ggml/include -Icuda/include -c "$S/$f.cpp" -o "$f.o"
-done
+g++-14 -O3 -std=c++17 -Illama/include -Illama/src -Illama/ggml/include -Icuda/include -c "$S/switch.cpp" -o switch.o
 core=(-Wl,-E dispatch.o switch.o pascal.o attention.o optim.o -ldl "${libs[@]}")
-g++-14 -o phase8.new runner.o "${core[@]}" -lllama-bench-impl -lllama
-mv phase8.new phase8
-g++-14 -O3 -std=c++17 -o phase8-completion -Wl,-E "$S/complete.cpp" "${core[@]}" -lllama-completion-impl -lllama
-if test -f "$S/spec.cpp";then
-    g++-14 -O3 -std=c++17 -Illama/include -Illama/ggml/include -c "$S/spec.cpp" -o spec.o
-    g++-14 -o spec8.new spec.o "${core[@]}" -lllama
-    mv spec8.new spec8
-    g++-14 -o spec-stock spec.o "${libs[@]}" -lllama
-fi
-if test ! -s old.o;then "${nvcc[@]}" -I"$S" -c "$S/phase7/dispatch.cu" -o old.o;fi
-if test ! -s att7.o;then "${nvcc[@]}" -I"$S" -c "$S/phase7/attention.cu" -o att7.o;fi
-g++-14 -O3 -std=c++17 -Illama/include -Illama/src -Illama/ggml/include -Icuda/include -c "$S/phase7/switch.cpp" -o oldswitch.o
-if test -f "$S/spec.cpp";then
-    g++-14 -o spec7 -Wl,-E spec.o old.o oldswitch.o pascal.o att7.o -ldl "${libs[@]}" -lllama
-fi
+g++-14 -O3 -mavx -std=c++17 -Illama/include -Illama/ggml/include -c "$S/spec.cpp" -o spec.o
+g++-14 -o spec9.new spec.o "${core[@]}" -lllama
+mv spec9.new spec9
+g++-14 -o stock9.new spec.o "${libs[@]}" -lllama
+mv stock9.new stock9
+g++-14 -O3 -std=c++17 -Illama/include -Illama/ggml/include "$S/index.cpp" -L"$B" -Wl,-rpath-link,"$B" -lggml -lllama -o index9
+g++-14 -O3 -mavx -std=c++17 -Illama/include -Illama/ggml/include -c "$S/decoder.cpp" -o gram.o
+g++-14 -o gram9.new gram.o "${core[@]}" -lllama
+mv gram9.new gram9
+g++-14 -o gram-stock.new gram.o "${libs[@]}" -lllama
+mv gram-stock.new gram-stock
+g++-14 -O3 -mavx -std=c++17 -Illama/include -Illama/ggml/include -c "$S/budget.cpp" -o budget.o
+g++-14 -o budget9.new budget.o "${core[@]}" -lllama
+mv budget9.new budget9
+g++-14 -o budget-stock.new budget.o "${libs[@]}" -lllama
+mv budget-stock.new budget-stock
+g++-14 -O3 -mavx -std=c++17 -Illama/include -Illama/ggml/include -DSTEADY9 -c "$S/budget.cpp" -o steady.o
+g++-14 -o steady9.new steady.o "${core[@]}" -lllama
+mv steady9.new steady9
+g++-14 -o steady-stock.new steady.o "${libs[@]}" -lllama
+mv steady-stock.new steady-stock

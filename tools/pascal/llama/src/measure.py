@@ -88,16 +88,6 @@ def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
               connections=env.get('CUDA_DEVICE_MAX_CONNECTIONS','default'),wait=env.get('PASCAL_CPU_WAIT','default'),
               cap_us=diff[0],thermal_us=diff[1],brake_us=diff[2],wall_s=round(time.monotonic()-t0,3)))
         with (o/'checks/runtime.txt').open('a') as f:
-            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','P8 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
+            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','P8 ','P9 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
         out.replace(dest)
         log.unlink()
-exe={'cuda':'./stock','vulkan':'./vulkan/vk-stock','phase7':'./phase7','phase8':'./phase8'}
-def bench(tag,which,options=None,power=False,n=64,r=2,pp=False):
-    dst=o/'bench'/(tag+'.json')
-    cmd=[exe[which],'-m',gguf[0],'-ngl','99','-p','128' if pp else '0','-n',str(n),'-b','128','-ub','128','-t','8','-r',str(r),'-o','json']
-    run(tag,which,cmd,dst,options,limit=64 if pp or n>64 else 67,power=power)
-    data=json.loads(dst.read_text())
-    row=data[-1]
-    assert row['build_number']==13525 and row['n_gen']==n and row['n_depth']==0 and row['n_gpu_layers']==99
-    assert ('Vulkan' if which=='vulkan' else 'CUDA').lower() in row['backends'].lower(),row
-    print(tag,row['samples_ts'],flush=True)

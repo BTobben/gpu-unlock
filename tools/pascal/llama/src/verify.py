@@ -1,35 +1,56 @@
-"""Integrity checks for the full, recorded phase 8 run. No GPU is required."""
-import csv,json,sys,re,math
+"""Offline cross-checks for the published phase-9 runs. No CUDA or GGUF files required."""
+import csv,json,sys,hashlib,math,re
 from pathlib import Path
 o=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
-def data(p):
-    with (o/p).open() as f:return list(csv.DictReader(f))
-direct=data('generation.csv')
-assert len(direct)==12 and all(int(x['n'])==(3 if x['test']=='series' else 6) for x in direct)
-fixed=data('fixed.csv')
-assert all(int(x['hashes'])==48 for x in fixed if x['reference']=='phase7' and x['variant'] not in ['cuda','phase7'])
-assert len(data('head-us.csv'))==9 and all(r['all_equal']=='True' for r in data('head-us.csv'))
-runs=data('spec-runs.csv')
-assert len(runs)==59,len(runs)
-conds=data('driver/conditions.csv')
-assert len({r['run'] for r in conds})==len(conds)
-tags=[r['run'] for r in conds]
-text=(o/'checks/runtime.txt').read_text()
-groups={k:s for k,s in zip(tags,re.split('^(?:'+'|'.join(map(re.escape,tags))+r')$',text,flags=re.M)[1:])}
+def data(name):
+    with (o/name).open() as f:return list(csv.DictReader(f))
+tasks=['prompt','koffie','trein','brief','stad']
+ones='s00 p00 pd1 pl1 sd1 na3 nl3 nd1 sa3 sg3 ng1 sb3 sw3'.split()
+three='ng3 nb3 nw3'.split()
+keys={f'{task}-1-{name}' for task in tasks for name in ones}
+keys.update(f'{task}-{i}-{name}' for task in tasks for name in three for i in [1,2,3])
+keys.add('prompt-2-s00')
+keys.update(f'{task}-1-{name}' for task in ('brood','markt','muziek') for name in ('p00','s00','nw3'))
+paths={p.stem:p for p in (o/'raw').glob('*.json')}
+assert set(paths)==keys,(keys-set(paths),set(paths)-keys)
+rows=data('runs.csv')
+assert len(rows)==len(keys)
+cond=data('driver/conditions.csv')
+assert all(r['mode_after']==r['mode_before']==r['mode_used'] for r in cond)
+tags=[r['run'] for r in cond]
+assert len(tags)==len(set(tags)) and keys.issubset(tags)
+txt=(o/'checks/runtime.txt').read_text()
+groups={k:s for k,s in zip(tags,re.split('^(?:'+'|'.join(map(re.escape,tags))+r')$',txt,flags=re.M)[1:])}
 assert set(groups)==set(tags)
-for i in [1,2,3]:
-    s=groups[f'series-{i}-phase8']
-    assert 'gates=9016 bias=35742 heads=322 multi=0' in s
-for r in runs:
-    task,i,w=r['task'],r['run'],r['method'];key=f'{task}-{i}-{w}'
-    obj=json.loads((o/'spec'/(key+'.json')).read_text())
-    assert len(obj['ids'])==128==obj['tokens']
-    assert obj['accepted']<=obj['proposed']<=obj['steps']*obj['k']
-    assert obj['prompt_tokens']+obj['tokens']<=1024
-    if w.startswith('f'):
-        assert re.search(r'P8 .*multi=[1-9]',groups[key]),key
-        assert groups[key].count('P6 pack ')==2 and groups[key].count('P6 restore ')==1
-    if w=='p8' or w.startswith('f'):assert int(r['same_p8'])==1,key
-assert all(x['mode_before']==x['mode_after'] for x in conds)
-assert all(int(x['thermal_us'])==0 for x in conds)
-print('Verified',len(conds),'monitored processes,',len(runs),'greedy runs,',len(data('samples.csv')),'benchmark samples.')
+assert len(data('events.csv'))==864
+assert len(data('kernels.csv'))==12
+assert len(data('verification.csv'))==4
+assert all(x['hash_matches']==x['n']=='36' for x in data('verification.csv'))
+assert len(data('comparison.csv'))==len(ones)+len(three)
+assert len(data("holdout.csv"))==3
+for a in data('comparison.csv'):
+    rr=[r for r in data('details.csv') if r['method']==a['method']]
+    assert len(rr)==5
+    assert abs(float(a['pooled'])-sum(int(float(x['tokens']))-1 for x in rr)/sum(float(x['gen_s']) for x in rr))<1e-5
+mismatch=[]
+for tag,p in paths.items():
+    task,i,w=tag.split('-')
+    d=json.loads(p.read_bytes().decode(errors='replace'));ids=d['ids']
+    assert len(ids)==128==d['tokens'] and d['steps']+d['accepted']==127
+    assert d['prompt_tokens']+d['tokens']<=256
+    assert d['proposed']>=d['accepted'] and d['tokens']>0
+    assert abs(127/d['generation_s']-d['tps'])<.00002
+    assert abs(128/(d['prefill_s']+d['generation_s'])-d['total_tps'])<.00002
+    assert d['verify_s']+d['draft_s']<=d['generation_s']+.00001
+    if w.startswith('n'):
+        assert 'P9 multi2=' in groups[tag]
+        cols=[int(x) for x in re.search(r'P9 multi2=(\d+) multi3=(\d+) multi4=(\d+)',groups[tag]).groups()]
+        assert cols==[n*141 for n in d['widths'][1:]],(tag,cols,d['widths'])
+        ref=json.loads(paths[task+'-1-p00'].read_bytes().decode(errors='replace'))
+        if ids!=ref['ids']:mismatch.append(tag)
+    if w[1] in 'gbw':
+        assert d['external']+d['local']==d['proposed'] and d['draft_calls']==0
+    if w in three:
+        assert ids==json.loads(paths[task+'-1-'+w].read_bytes().decode(errors='replace'))['ids']
+print('Verified',len(paths),'responses,',len(tags),'monitored processes and 144 comparisons of logit hashes.')
+print('Phase 9 outputs differing from phase 8 direct:',mismatch)
