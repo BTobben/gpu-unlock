@@ -1,0 +1,8 @@
+<|im_start|>system
+Je bent een behulpzame assistent.<|im_end|>
+<|im_start|>user
+Ga verder met deze lijst tot en met 30. Gebruik exact hetzelfde formaat, zonder toelichting.
+01 | status: gereed | locatie: Utrecht | actie: geen
+02 | status: gereed | locatie: Utrecht | actie: geen
+03 | status: gereed | locatie: Utrecht | actie: geen<|im_end|>
+<|im_start|>assistant

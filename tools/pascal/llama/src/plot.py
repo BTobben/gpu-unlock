@@ -1,40 +1,41 @@
-"""Plot the context rates from raw time totals, using the same scale throughout."""
+"""Render the existing benchmark tables as a single vector chart."""
+import csv,sys,math
 from pathlib import Path
-import csv,sys,html
+from html import escape
 o=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
-rows={(x['test'],x['cache']):x for x in csv.DictReader((o/'rates.csv').open())}
-b=['<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="760" viewBox="0 0 1060 760">']
-fg='#142E43';muted='#415F73'
-def rect(x,y,w,h,fill,r=3):
-    b.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}"/>')
-def label(x,y,t,z=17,c=fg,w=400,a='start'):
-    b.append(f'<text x="{x}" y="{y}" font-family="DejaVu Sans, sans-serif" font-size="{z}" fill="{c}" font-weight="{w}" text-anchor="{a}">{html.escape(t)}</text>')
-def line(x,y,xx,yy,c):
-    b.append(f'<path d="M{x},{y} L{xx},{yy}" stroke="{c}"/>')
-rect(0,0,1060,760,'#F1F5F7',0)
-label(43,43,'GTX 1070   /   FASE 7   /   QWEN2.5-7B-INSTRUCT   /   Q4_0',16,muted,700)
-label(41,94,'Sneller genereren met een gevulde context',36,fg,700)
-label(43,131,'Tokens per seconde na 8.192 en 16.384 invoertokens',21,muted)
-rect(32,156,996,512,'#FFFFFF',14)
-legend=[('cuda','CUDA','#8799B1'),('phase6','CUDA fase 6','#405F85'),('phase7','CUDA fase 7','#00806C')]
-for i,(_,t,c) in enumerate(legend):
-    x=[58,205,407][i];rect(x,181,20,16,c);label(x+29,196,t,17,fg,600)
-label(942,196,'T.o.v. fase 6',16,muted,600,'middle')
-x0=210;s=12.8
-for tick in range(0,51,10):
-    x=x0+s*tick
-    line(x,239,x,639,'#D6E3E9')
-    label(x,227,str(tick),15,muted,500,'middle')
-for j,(d,c) in enumerate([(8192,'f16'),(8192,'q8_0'),(16384,'f16'),(16384,'q8_0')]):
-    y=246+100*j
-    r=rows['depth'+str(d),c]
-    label(58,y+45,str(d//1024)+'K · '+c.upper(),18,fg,700)
-    for i,(w,_,color) in enumerate(legend):
-        v=float(r[w]);rect(x0,y+26*i,v*s,19,color)
-        label(x0+s*v+9,y+16+26*i,f'{v:.2f}'.replace('.',','),16,fg,600)
-    delta=float(r['pct_vs_phase6'])
-    label(942,y+46,f'{delta:+.1f}%'.replace('.',','),23,'#00705E',700,'middle')
-    if j<3:line(53,y+85,1004,y+85,'#DEE8EC')
-label(43,708,'Per combinatie is de totale tijd van twee opeenvolgende blokken van 64 tokens gemeten.',17,muted)
-label(43,738,'F16 en Q8_0 zijn de formaten van de KV-cache. De modelgewichten blijven gelijk.',17,muted)
-(o/'Vergelijking.svg').write_text('\n'.join(b+['</svg>']))
+def data(f):
+    with (o/f).open() as h:return list(csv.DictReader(h))
+a={(str(x['tokens']),x['backend']):float(x['median']) for x in data('generation.csv') if x['test']=='series'}
+b={(x['task'],x['method']):float(x['median']) for x in data('spec-summary.csv')}
+groups=[('TG256  ·  DIRECT',[('Standaard CUDA',a['256','cuda'],0),('Fase 7',a['256','phase7'],1),('Fase 8',a['256','phase8'],2)])]
+for task,label in [('prompt','NEDERLANDSE UITLEG'),('code','PYTHON-CODE'),('records','HERHALENDE LIJST')]:
+    k='d1' if task=='code' else 'l3'
+    technique='Qwen 0,5B × 1' if task=='code' else 'Tekst × 3'
+    groups.append((label, [('Fase 8 direct',b[task,'p8'],2),('Fase 8 + '+technique,b[task,'f'+k],4),('CUDA + '+technique,b[task,'s'+k],0)]))
+W=1080;H=1025
+s=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title"><title id="title">Fase 8 op de GTX 1070. Snelheid per type uitvoer in tokens per seconde</title>']
+def rect(x,y,w,h,fill,r=0):s.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}"/>')
+def text(x,y,t,size=19,color='#142e40',weight=400,anchor='start'):
+    s.append(f'<text font-family="DejaVu Sans, sans-serif" font-size="{size}" fill="{color}" x="{x}" y="{y}" text-anchor="{anchor}" font-weight="{weight}">{escape(str(t))}</text>')
+def line(x,y,end,color,dash='none'):
+    s.append(f'<path d="M{x} {y} V{end}" fill="none" stroke="{color}" stroke-width="1.5" stroke-dasharray="{dash}"/>')
+colors=['#889ba9','#3a6690','#154866','#a85a28','#008570']
+rect(0,0,W,H,'#f3f6f7');rect(0,0,W,134,'#112f40')
+text(42,40,'GTX 1070     /     FASE 8     /     QWEN2.5–7B–INSTRUCT   Q4_0',17,'#90dacc',700)
+text(40,95,'Hoeveel tokens per seconde haalt de kaart?',37,'#ffffff',700)
+x=300;step=635/max(80,10*math.ceil(max(v for _,rows in groups for _,v,_ in rows)/10))
+for i in [0,20,40,50,60,80]:
+    text(x+i*step,173,str(i) if i!=50 else '50',17,'#99471b' if i==50 else '#435e72',700 if i==50 else 400,'middle')
+for j,(group,rows) in enumerate(groups):
+    y=188+j*179;rect(24,y,1032,167,'#ffffff',10)
+    text(43,y+30,group,16,'#466176',700)
+    for i in [0,20,40,60,80]:line(x+i*step,y+12,y+155,'#e4ecef')
+    for idx,(title,v,cat) in enumerate(rows):
+        yy=y+49+idx*38;text(43,yy+17,title,17)
+        rect(x,yy,v*step,21,colors[cat],3)
+        text(1033,yy+17,f'{v:.2f}'.replace('.',','),19,'#143347',700,'end')
+    line(x+50*step,y+6,y+160,'#c16431','5 4')
+text(41,935,'TG256 meet 256 losse stappen. De drie teksttaken meten generatie na het eerste token.',18,'#395566')
+text(41,967,'Tekst × 3 gebruikt tot drie eerdere tokens. Qwen 0,5B × 1 doet één voorstel per stap.',18,'#395566')
+text(41,999,'Elke balk toont de mediaan van 3 runs. CUDA gebruikt de standaardkernels van llama.cpp.',18,'#395566')
+s.append('</svg>');(o/'Snelheid.svg').write_text('\n'.join(s)+'\n')

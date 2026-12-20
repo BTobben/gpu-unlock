@@ -29,9 +29,9 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
     int bucket=k->ne[1]==256?0:k->ne[1]<=12288?1:2;
     int mode=g.mode<0?g.modes[quant][bucket]:g.mode;
     if(!mode || mode>16 || (mode>=13 && k->ne[1]!=256) || !m || dst->src[4] || dst->src[5] || dst->src[6] || dst->src[7] ||
-       q->ne[0]!=128 || q->ne[1]!=1 || q->ne[2]!=28 || q->ne[3]!=1 || q->nb[0]!=4 ||
+       q->ne[0]!=128 || (q->ne[1]!=1 && (!getenv("PASCAL_MULTI") || q->ne[1]<2 || q->ne[1]>4 || getenv("PASCAL_CHECK_ATTN"))) || m->ne[1]<q->ne[1] || q->ne[2]!=28 || q->ne[3]!=1 || q->nb[0]!=4 ||
        q->type!=GGML_TYPE_F32 || dst->type!=GGML_TYPE_F32 || !ggml_is_contiguous(dst) ||
-       ggml_nelements(dst)!=28*128 || k->ne[0]!=128 || k->ne[2]!=4 || k->ne[3]!=1 ||
+       ggml_nelements(dst)!=28*128*q->ne[1] || k->ne[0]!=128 || k->ne[2]!=4 || k->ne[3]!=1 ||
        k->ne[1]<256 || k->ne[1]%128 || k->ne[1]>16640 || !ggml_are_same_shape(k,v) ||
        k->type!=v->type || (!quant && k->type!=GGML_TYPE_F16) ||
        k->nb[0]!=ggml_type_size(k->type) || v->nb[0]!=k->nb[0] ||
@@ -51,8 +51,13 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
     ggml_cuda_pool_alloc<float> test(ctx.pool());
     float *output=(float*)dst->data;
     if(getenv("PASCAL_CHECK_ATTN"))output=test.alloc(28*128);
-    if(quant)group_launch<true>(mode,a,buf.get(),output,ctx.stream());
-    else group_launch<false>(mode,a,buf.get(),output,ctx.stream());
+    for (int i=0;i<q->ne[1];i++) {
+        Inputs part=a;
+        part.q=a.q+i*(q->nb[1]/4);
+        part.mask=a.mask+i*(m->nb[1]/2);
+        if(quant)group_launch<true>(mode,part,buf.get(),output+3584*i,ctx.stream());
+        else group_launch<false>(mode,part,buf.get(),output+3584*i,ctx.stream());
+    }
     CUDA_CHECK(cudaGetLastError());
     if(output!=dst->data){
         float x[3584],y[3584];

@@ -1,0 +1,5 @@
+<|im_start|>system
+Je bent een behulpzame assistent.<|im_end|>
+<|im_start|>user
+Write Python code for a class called Reading that stores a timestamp and a temperature, plus functions to read a CSV file and calculate daily averages. Include type hints and error handling. Return only Python code.<|im_end|>
+<|im_start|>assistant

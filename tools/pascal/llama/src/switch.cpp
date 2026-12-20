@@ -19,6 +19,8 @@ bool packed(void* p){return active.count(p)!=0;}
 static void check(cudaError_t v){if(v!=cudaSuccess){fprintf(stderr,"CUDA %s\n",cudaGetErrorString(v));abort();}}
 static bool single=false;
 static void transition(llama_context *ctx,bool next) {
+    // A small draft has its own context and keeps the stock layout.
+    if(llama_model_n_embd(llama_get_model(ctx))!=3584 || llama_model_n_layer(llama_get_model(ctx))!=28)return;
     if(next==single)return;
     const auto &list=llama_internal_get_tensor_map(llama_get_model(ctx));
     auto t0=std::chrono::steady_clock::now();
@@ -42,11 +44,11 @@ static void transition(llama_context *ctx,bool next) {
 }
 int32_t llama_process(llama_context *ctx,llama_process_type type,llama_batch_ext *batch) {
     static auto fn=(decltype(&llama_process))dlsym(RTLD_NEXT,"llama_process");
-    transition(ctx,batch && batch->tokens.size()==1 && type==LLAMA_PROCESS_TYPE_DECODE);
+    transition(ctx,batch && (batch->tokens.size()==1 || (getenv("PASCAL_MULTI") && batch->tokens.size()>0 && batch->tokens.size()<=4)) && type==LLAMA_PROCESS_TYPE_DECODE);
     return fn(ctx,type,batch);
 }
 int32_t llama_decode(llama_context *ctx,llama_batch b) {
     static auto fn=(decltype(&llama_decode))dlsym(RTLD_NEXT,"llama_decode");
-    transition(ctx,b.n_tokens==1);
+    transition(ctx,b.n_tokens==1 || (getenv("PASCAL_MULTI") && b.n_tokens>0 && b.n_tokens<=4));
     return fn(ctx,b);
 }

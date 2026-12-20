@@ -1,72 +1,91 @@
-"""Recompute rates and controls. Compare two contiguous windows per depth."""
+"""Recompute all tables from llama-bench timings, GPU events and greedy token logs."""
+import csv,json,sys,statistics as st,math
 from pathlib import Path
-import math,csv,statistics as st,sys,re,json
+from collections import defaultdict
 o=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
-def data(p):
-    with (o/p).open() as f:return list(csv.DictReader(f))
-def write(p,rr):
-    if not rr:return
-    with (o/p).open('w',newline='') as f:
-        w=csv.DictWriter(f,fieldnames=rr[0].keys());w.writeheader();w.writerows(rr)
-def pct(x,y):return round((x/y-1)*100,3)
-results=[];checks=[]
-def compare(test,control,r):
-    assert len(control)==len(r)
-    for a,b in zip(control,r):
-        assert a.get('position')==b.get('position') and a.get('target')==b.get('target')
-        assert math.isfinite(float(b['nll']))
-    checks.append(dict(test=test,n=len(r),same_top1=sum(a['top1']==b['top1'] for a,b in zip(control,r)),
-                       same_hash=sum(a['logits_hash']==b['logits_hash'] for a,b in zip(control,r)),
-                       mean_abs_nll_diff=st.mean(abs(float(a['nll'])-float(b['nll'])) for a,b in zip(control,r))))
-def row(test,kv,d,method):
-    v=d['phase7']
-    results.append(dict(test=test,cache=kv,method=method,**{k:round(x,6) for k,x in d.items()},
-        pct_vs_cuda=pct(v,d['cuda']),pct_vs_phase6=pct(v,d['phase6'])))
-for kv in ('f16','q8_0'):
-    rr={}
-    for w in ('cuda','phase6','phase7','vulkan_phase6'):
-        path=o/'context'/((w if w!='vulkan_phase6' else 'vulkan')+'-'+kv+'.csv')
-        if not path.exists():continue
-        r=data(path)
-        assert [int(x['position']) for x in r]==[8192,8256,16384,16448]
-        assert all(int(x['tokens'])==64 and x['cache']==kv and int(x['ctx'])>=16512 for x in r)
-        rr[w]=r
-    if not all(w in rr for w in ('phase7','cuda','phase6')):continue
-    for d in (8192,16384):
-        t={w:128e9/sum(int(x['ns']) for x in r if int(x['depth'])==d) for w,r in rr.items()}
-        row('depth'+str(d),kv,t,'128 tokens / total time')
-    for w in ('phase6','phase7'):compare(w+'-'+kv,rr['cuda'],rr[w])
-samples=[]
-for i in range(1,4):
-    for w in ('cuda','phase6','phase7'):
-        f=o/'bench'/f'series-{i}-{w}.json'
-        if not f.exists():continue
-        for r in json.loads(f.read_text()):
-            assert r['build_commit'].startswith('a902b6a89') and r['n_depth']==0 and r['type_k']==r['type_v']=='f16'
-            for ns in r['samples_ns']:samples.append(dict(backend=w,round=i,tokens=r['n_gen'],ns=ns,tps=r['n_gen']*1e9/ns))
-if samples:
-    write('samples.csv',samples)
-    for n in (64,256):
-        d={w:[r['tps'] for r in samples if r['tokens']==n and r['backend']==w] for w in ('cuda','phase6','phase7')}
-        if all(len(x)==3 for x in d.values()):
-            row('tg'+str(n),'f16',{w:st.median(r) for w,r in d.items()},'median 3 runs')
-if results:
-    for r in results:r.setdefault('vulkan_phase6','')
-    write('rates.csv',results)
-for w in ('phase6','phase7'):
-    if (o/'checks'/(w+'.csv')).exists() and (o/'checks/cuda.csv').exists():
-        compare('fixed-'+w,data('checks/cuda.csv'),data('checks/'+w+'.csv'))
-write('checks/comparison.csv',checks)
-log=(o/'checks/runtime.txt').read_text()
-attn=[]
-for kv in ['f16','q8_0']:
-    key='\nphase7-'+kv+'\n'
-    if key not in log:continue
-    group=log.split(key)[1].split('P7 attention calls=')[0]
-    for depth in (8192,16384):
-        r=[list(map(float,x.split()[3:])) for x in group.splitlines() if x.startswith(f'P7 verify {depth} ')]
-        assert len(r)==28
-        attn.append(dict(cache=kv,depth=depth,layers=len(r),max_abs=max(x[0] for x in r),
-          rmse=math.sqrt(sum(x[1] for x in r)/(3584*len(r))),relative_l2=math.sqrt(sum(x[1] for x in r)/sum(x[2] for x in r))))
-write('checks/attention.csv',attn)
-for r in results:print(r)
+def read(path):
+    with (o/path).open() as f:return list(csv.DictReader(f))
+def write(path,rows):
+    if not rows:return
+    with (o/path).open('w',newline='') as f:
+        w=csv.DictWriter(f,fieldnames=rows[0]);w.writeheader();w.writerows(rows)
+def j(f):return json.loads(f.read_bytes().decode(errors='replace'))
+def pct(a,b):return round(100*(a/b-1),3)
+def stats(a):return dict(n=len(a),median=round(st.median(a),5),lo=round(min(a),5),hi=round(max(a),5))
+def prefix(a,b):return next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y),min(len(a),len(b)))
+groups=defaultdict(list);samples=[]
+for name in sorted((o/'bench').glob('*.json')):
+    if name.stem.startswith('warm'):continue
+    category,run,backend=name.stem.split('-')
+    for r in j(name):
+        assert r['build_commit'].startswith('a902b6a89') and r['n_depth']==r['n_prompt']==0 and r['type_k']==r['type_v']=='f16'
+        assert r['n_gpu_layers']==99 and 'CUDA' in r['backends'] and r['model_size']==4425437184
+        for ns in r['samples_ns']:
+            speed=r['n_gen']*1e9/ns
+            samples.append(dict(category=category,backend=backend,run=run,tokens=r['n_gen'],ns=ns,tps=speed))
+            groups[(category,r['n_gen'],backend)].append(speed)
+write('samples.csv',samples)
+direct=[]
+for key,ts in sorted(groups.items()):
+    cat,n,w=key
+    row=dict(test=cat,tokens=n,backend=w,**stats(ts))
+    for other in ['cuda','phase7','ref','fuse']:
+        a=groups.get((cat,n,other))
+        row['delta_pct_'+other]=pct(st.median(ts),st.median(a)) if a else ''
+    direct.append(row)
+    if cat=='series':print('TG',n,w,row['median'],row['delta_pct_cuda'],row['delta_pct_phase7'])
+write('generation.csv',direct)
+if (o/'q6.csv').exists():
+    data=read('q6.csv');assert len(data)==99
+    qq=[]
+    for i in range(9):
+        r=sorted([x for x in data if int(x['mode'])==i],key=lambda x:int(x['trial']))
+        assert [int(x['trial']) for x in r]==list(range(11))
+        us=[float(x['us']) for x in r]
+        if i==0:base=us
+        qq.append(dict(mode=i,**stats(us),all_equal=all(int(x['bit_equal']) for x in r),
+            delta_pct=pct(st.median(us),st.median(base)),wins=sum(a<b for a,b in zip(us,base))))
+    write('head-us.csv',qq)
+fixed=[]
+for ref in ('phase7','cuda'):
+    if not (o/('checks/'+ref+'.csv')).exists():continue
+    a=read('checks/'+ref+'.csv')
+    for p in sorted((o/'checks').glob('*.csv')):
+        b=read(p)
+        assert len(a)==len(b)==48 and all(x['target']==y['target'] and x['step']==y['step'] for x,y in zip(a,b))
+        fixed.append(dict(reference=ref,variant=p.stem,steps=len(a),
+            top1=sum(x['top1']==y['top1'] for x,y in zip(a,b)),
+            hashes=sum(x['logits_hash']==y['logits_hash'] for x,y in zip(a,b)),
+            mean_abs_nll_diff=st.mean(abs(float(x['nll'])-float(y['nll'])) for x,y in zip(a,b))))
+write('fixed.csv',fixed)
+spec=defaultdict(list);raw=[]
+for f in sorted((o/'spec').glob('*.json')):
+    task,i,w=f.stem.split('-');d=j(f);ids=d['ids']
+    assert len(ids)==d['tokens']+d['eog']==d['accepted']+d['steps']+1 and d['accepted']<=d['proposed']
+    assert math.isclose(d['tps'],(d['tokens']-1)/d['generation_s'],abs_tol=.00001)
+    assert math.isclose(d['total_tps'],d['tokens']/(d['generation_s']+d['prefill_s']),abs_tol=.00001)
+    item=dict(task=task,method=w,run=i,**{k:v for k,v in d.items() if k not in ('ids','text')})
+    for base in ('p8','p7','cuda'):
+        path=o/'spec'/f'{task}-1-{base}.json'
+        seq=j(path)['ids'] if path.exists() else None
+        item['prefix_'+base]=prefix(ids,seq) if seq else ''
+        item['same_'+base]=int(ids==seq) if seq else ''
+    raw.append(item);spec[task,w].append(item)
+write('spec-runs.csv',raw)
+rows=[]
+for (task,w),rr in sorted(spec.items()):
+    x=sum(r['proposed'] for r in rr);y=sum(r['accepted'] for r in rr)
+    row=dict(task=task,method=w,**stats([r['tps'] for r in rr]),
+             total_median=round(st.median(r['total_tps'] for r in rr),5),
+             accepted=y,proposed=x,accept_pct=round(100*y/x,2) if x else '',
+             same_p8=sum(r['same_p8']==1 for r in rr),same_p7=sum(r['same_p7']==1 for r in rr),same_cuda=sum(r['same_cuda']==1 for r in rr))
+    for base in ('p8','p7','cuda'):
+        ts=[r['tps'] for r in spec.get((task,base),[])]
+        row['delta_pct_'+base]=pct(row['median'],st.median(ts)) if ts else ''
+    print(task,w,row['median'],row['total_median'],row['accept_pct'],row['same_p8'],row['n'])
+    rows.append(row)
+write('spec-summary.csv',rows)
+if (o/'driver/sensors.csv').exists():
+    sensors=read('driver/sensors.csv');cond=read('driver/conditions.csv')
+    print('peak C',max(int(x['temp_C']) for x in sensors),'min free MiB',min(int(x['free_MiB']) for x in sensors),
+          'thermal us',sum(int(x['thermal_us']) for x in cond),'cap us',sum(int(x['cap_us']) for x in cond))
