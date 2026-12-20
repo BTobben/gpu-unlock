@@ -89,8 +89,12 @@ template<bool quant> __device__ __forceinline__ float2 pairval(const unsigned ch
         return make_float2(float(x.x)*scale,float(x.y)*scale);
     }else return __half22float2(reinterpret_cast<const half2*>(p)[d]);
 }
-template<bool quant,int T,int L> __global__ void group2x(Inputs a,Split *parts){
-    const int tid=threadIdx.x,warp=tid>>5,lane=tid&31,h=blockIdx.y,start=blockIdx.x*T;
+template<bool quant,int T,int L> __global__ void group2x(Inputs a,Split *parts,int nq=1,int qstep=0,int mstep=0){
+    // Adjacent CTAs read the same KV tile. Each query keeps its own causal mask.
+    const int t=blockIdx.x%nq,tile=blockIdx.x/nq,nt=gridDim.x/nq;
+    a.q+=t*qstep;a.mask+=t*mstep;
+    parts+=t*28*nt;
+    const int tid=threadIdx.x,warp=tid>>5,lane=tid&31,h=blockIdx.y,start=tile*T;
     __shared__ float q[7][128], prob[7][T], high[7],den[7];
     #pragma unroll
     for(int i=0;i<7;i++)q[i][tid]=a.q[(7*h+i)*a.qs+tid];
@@ -152,7 +156,7 @@ template<bool quant,int T,int L> __global__ void group2x(Inputs a,Split *parts){
     if(tid>=64)return;
     #pragma unroll
     for(int i=0;i<7;i++){
-        Split &p=parts[(h*7+i)*gridDim.x+blockIdx.x];
+        Split &p=parts[(h*7+i)*nt+tile];
         reinterpret_cast<float2*>(p.out)[d]=make_float2(y[i].x+q[i][2*d],y[i].y+q[i][2*d+1]);
         if(!tid){p.m=high[i];p.s=den[i];}
     }

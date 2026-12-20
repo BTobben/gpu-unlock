@@ -3,6 +3,7 @@
 // Keep the inexpensive two-column graph hot. Extend only when both the
 // first prediction and its continuation have sufficiently strong evidence.
 struct Steady:Gram {
+    using Gram::Gram;
     void propose(const Vec &a,Vec &block,int k){
         Vec temp=a;double joint=1;
         for(int p=0;p<k;p++){

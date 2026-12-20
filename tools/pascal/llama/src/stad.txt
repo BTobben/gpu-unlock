@@ -1,5 +1,0 @@
-<|im_start|>system
-Je bent een behulpzame assistent.<|im_end|>
-<|im_start|>user
-Leg in een kort Nederlands krantenartikel uit waarom het in de stad tijdens een warme zomernacht vaak warmer blijft dan op het platteland. Beschrijf hoe dat voelt voor bewoners en hoe een groene straat kan helpen. Gebruik ongeveer 220 woorden zonder opsomming.<|im_end|>
-<|im_start|>assistant

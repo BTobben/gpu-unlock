@@ -47,12 +47,21 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
     lastlen=a.len;
     if(getenv("PASCAL_CHECK_ATTN")) ref(ctx,dst);
     const int tile=(mode==1||mode==7||mode==10)?32:(mode==3||mode==6||mode==9||mode==12)?128:64;
-    ggml_cuda_pool_alloc<Split> buf(ctx.pool(),28*(a.len/tile));
+    const int nq=q->ne[1],nt=a.len/tile;
+    bool joint=mode==12 && nq>1 && !getenv("PASCAL_LONG_SERIAL");
+    ggml_cuda_pool_alloc<Split> buf(ctx.pool(),28*nt*(joint?nq:1));
     ggml_cuda_pool_alloc<float> test(ctx.pool());
     float *output=(float*)dst->data;
     if(getenv("PASCAL_CHECK_ATTN"))output=test.alloc(28*128);
     if (q->ne[1]>1 && mode==16 && !quant && a.len==256 && !getenv("PASCAL_SERIAL")){
         direct7<false,16,16><<<dim3(28,q->ne[1]),512,0,ctx.stream()>>>(a,output,q->nb[1]/4,m->nb[1]/2);
+        CUDA_CHECK(cudaGetLastError());
+        return;
+    }
+    if (joint) {
+        if(quant)group2x<true,128,16><<<dim3(nt*nq,4),128,0,ctx.stream()>>>(a,buf.get(),nq,q->nb[1]/4,m->nb[1]/2);
+        else group2x<false,128,16><<<dim3(nt*nq,4),128,0,ctx.stream()>>>(a,buf.get(),nq,q->nb[1]/4,m->nb[1]/2);
+        merge7<8><<<28*nq,dim3(32,8),0,ctx.stream()>>>(buf.get(),output,nt);
         CUDA_CHECK(cudaGetLastError());
         return;
     }

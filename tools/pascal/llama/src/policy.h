@@ -20,28 +20,3 @@ Match match9(const Vec &a){
     }
     return {};
 }
-struct Policy {
-    char algo;
-    int by[4]={},ngram=0,model=0,skips=0,tries=0,hits=0,cool=0;
-    double recent=.62;
-    explicit Policy(char a):algo(a){}
-    int width(const Match &m,int cap,bool tail=false)const{
-        if(!m.length||cap<=0)return 0;
-        if(m.length==1 && m.votes*2<=m.total)return 0;
-        if(m.length==1 && m.total==1 && !tail && algo!='l')return 0;
-        if(m.length>=5 || (m.length>=3&&m.votes>=2))return cap;
-        if(m.length>=2 || (tail && m.votes*2>m.total))return std::min(cap,2);
-        return 1;
-    }
-    void copy(const Vec &a,Vec &block,Match m,int count){
-        int n=std::min<int>(count,a.size()-m.start);
-        block.insert(block.end(),a.begin()+m.start,a.begin()+m.start+n);
-        ngram+=n;
-    }
-    void observe(int accepted,bool drafted){
-        if(!drafted)return;
-        tries++;hits+=accepted>0;
-        recent=.84*recent+.16*(accepted>0);
-        if(tries>=7 && recent<.38){cool=6;recent=.52;}
-    }
-};

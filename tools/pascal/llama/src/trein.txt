@@ -1,5 +1,0 @@
-<|im_start|>system
-Je bent een behulpzame assistent.<|im_end|>
-<|im_start|>user
-Schrijf een kort verhaal in het Nederlands over een reiziger die in de laatste trein naar huis een onbekend handschrift in een boek herkent. Vertel vanuit de reiziger en neem de tijd om de omgeving te beschrijven. Gebruik ongeveer 250 woorden.<|im_end|>
-<|im_start|>assistant

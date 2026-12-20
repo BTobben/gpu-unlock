@@ -7,6 +7,21 @@ files=models[key]
 target=Path('models')/key
 target.mkdir(parents=True,exist_ok=True)
 if sum(f['size'] for f in files)>8_200_000_000: raise RuntimeError('Unexpected model size')
+# Re-hash if either file or the pinned manifest changes. Local cache only.
+stamp=target/'.verified-v1'
+def signature():
+    out=[]
+    for item in files:
+        f=target/item['name']
+        if not f.is_file() or f.is_symlink():return None
+        a=f.stat()
+        if a.st_size!=item['size']:return None
+        out.append([item['sha256'],a.st_dev,a.st_ino,a.st_size,a.st_mtime_ns,a.st_ctime_ns])
+    return out
+before=signature()
+if before and stamp.exists() and stamp.read_text()==json.dumps(before):
+    print('GGUF unchanged since SHA-256 verification',flush=True)
+    sys.exit(0)
 for item in files:
     path=target/item['name']
     if not path.exists():
@@ -19,3 +34,7 @@ for item in files:
     elif hashlib.file_digest(path.open('rb'),'sha256').hexdigest()!=item['sha256']:
         raise RuntimeError('Existing file does not match')
     print(path, 'verified',flush=True)
+
+after=signature()
+if not after or (before and after!=before):raise RuntimeError('Model changed during check')
+stamp.write_text(json.dumps(after))

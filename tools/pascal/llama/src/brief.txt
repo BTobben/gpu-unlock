@@ -1,5 +1,0 @@
-<|im_start|>system
-Je bent een behulpzame assistent.<|im_end|>
-<|im_start|>user
-Schrijf een vriendelijke e-mail van ongeveer 180 woorden aan een buur die mijn planten heeft verzorgd tijdens mijn vakantie. Bedank haar, vertel kort wat er op reis gebeurde en nodig haar uit voor het eten. Gebruik natuurlijk Nederlands en doorlopende alinea’s.<|im_end|>
-<|im_start|>assistant

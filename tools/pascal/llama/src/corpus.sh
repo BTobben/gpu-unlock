@@ -1,12 +1,15 @@
 set -eu
 mkdir -p corpus
-for name in Alpino LassySmall;do
-    path="corpus/$name.conllu"
-    if ! test -s "$path";then
-        curl --retry 2 -fsSL "https://raw.githubusercontent.com/UniversalDependencies/UD_Dutch-$name/r2.17/nl_${name,,}-ud-train.conllu" -o "$path"
+for pair in Dutch-Alpino:nl_alpino Dutch-LassySmall:nl_lassysmall English-EWT:en_ewt German-GSD:de_gsd French-GSD:fr_gsd Spanish-AnCora:es_ancora;do
+    repo=${pair%:*};n=${pair#*:}
+    if ! test -s "corpus/$n.conllu";then
+        curl -fsSL --retry 3 -o "corpus/$n.conllu" "https://raw.githubusercontent.com/UniversalDependencies/UD_$repo/r2.17/${n}-ud-train.conllu"
     fi
 done
-echo 'd6612a025ae77a8f58494458b987be6f39fdcaa40c94b5e2a5522e50c4166cfb  corpus/Alpino.conllu
-9557908d3122566408eb0910aafd389b1701f57dc25335be54985faa9b866775  corpus/LassySmall.conllu' | sha256sum -c -
+sha256sum -c "$S/corpora.sha256"
 parts=(models/7B-Q40/*.gguf)
-./index9 "${parts[0]}" corpus/Alpino.conllu corpus/LassySmall.conllu
+for lang in nl en de fr es;do
+    ./index10 "${parts[0]}" "$lang.idx" corpus/"$lang"_*.conllu
+done
+sha256sum *.idx
+sha256sum -c "$S/index.sha256"

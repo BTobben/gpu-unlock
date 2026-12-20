@@ -1,5 +1,0 @@
-<|im_start|>system
-Je bent een behulpzame assistent.<|im_end|>
-<|im_start|>user
-Schrijf voor een Nederlandstalig tijdschrift een korte beschouwing over de vraag waarom muziek van vroeger soms zo levendige herinneringen oproept. Gebruik ongeveer tweehonderd woorden en een persoonlijke toon.<|im_end|>
-<|im_start|>assistant

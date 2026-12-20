@@ -1,5 +1,0 @@
-<|im_start|>system
-Je bent een behulpzame assistent.<|im_end|>
-<|im_start|>user
-Waarom blijft de binnenkant van brood zacht terwijl de korst knapperig wordt? Schrijf een toegankelijke uitleg van ongeveer tweehonderd woorden in het Nederlands, in gewone alinea’s.<|im_end|>
-<|im_start|>assistant

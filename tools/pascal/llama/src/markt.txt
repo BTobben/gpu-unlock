@@ -1,5 +1,0 @@
-<|im_start|>system
-Je bent een behulpzame assistent.<|im_end|>
-<|im_start|>user
-Schrijf in het Nederlands een korte sfeerreportage over de laatste bezoekers van een weekmarkt vlak voor een regenbui. Gebruik ongeveer tweehonderd woorden en schrijf in doorlopende tekst.<|im_end|>
-<|im_start|>assistant
