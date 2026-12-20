@@ -1,0 +1,107 @@
+"""Model-specific chat templates, same writing prompts and exact token depths."""
+from measure import *
+import urllib.request as web,socket,hashlib
+tag=sys.argv[1]
+key=tag.split('-')[0]
+meta=json.loads((src/'modern.json').read_text())[key]
+model=Path('weights')/meta['name']
+assert model.stat().st_size==meta['size']
+with socket.socket() as sock:
+    sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+root='http://127.0.0.1:'+str(port)
+assert '-chat' in tag
+layers=99
+args=[B/'llama-server','--offline','-m',model,'--host','127.0.0.1','--port',str(port),'--alias',key,
+      '--no-ui','--cors-origins','localhost','--no-context-shift','-np','1','-c','17408','-ngl',str(layers),
+      '-b','128','-ub','128','-t','8','-fa','on','-ctk','f16','-ctv','f16','--cache-ram','0',
+      '--ctx-checkpoints','3','--fit','off','--temp','0','--seed','61','--no-warmup','--reasoning','off','--log-verbosity','4']
+profile=tag.split('-')[1]
+audit=not tag.endswith('-clean')
+env=dict(os.environ)
+env.pop("P22_NATIVE",None)
+modules=[]
+if audit:
+    modules.append(str(Path('audit.so').resolve()))
+    env['TRACE20']=str(Path(tag+'.f32').resolve())
+assert profile in ('stock','p21','p22')
+if profile!='stock':
+    if profile=='p22':
+        modules.append(str(Path('server22.so').resolve()))
+        modules.append(str(Path('bpe22.so').resolve()))
+    if key=='q4':modules.append(str(Path('extra4.so').resolve()))
+    lib=key+'phase22.so' if profile=='p22' else ('pascal20.so' if key=='q4' else 'pascal9.so')
+    modules.append(str(Path(lib).resolve()))
+    env['MODE20']='new'
+    env['MODEL20']=key
+    modules.extend(str(Path(lib).resolve()) for lib in ('pick20.so','graphs.so'))
+if modules:env['LD_PRELOAD']=':'.join(modules)
+p=sp.Popen(args,stdout=sys.stderr,env=env)
+def stop(*unused):
+    if p.poll() is None:
+        p.terminate()
+        try:p.wait(7)
+        except sp.TimeoutExpired:p.kill();p.wait()
+    if unused:sys.exit(1)
+signal.signal(signal.SIGTERM,stop)
+def post(path,body=None):
+    req=web.Request(root+path,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'})
+    with web.build_opener(web.ProxyHandler({})).open(req,timeout=240) as r:return json.load(r)
+def tok(s):return post('/tokenize',dict(content=s,add_special=False,parse_special=True))['tokens']
+def cool(limit=67):
+    t0=time.monotonic()
+    while read('Temperature',0)>limit:
+        if time.monotonic()-t0>140:raise RuntimeError('cooling')
+        time.sleep(.4)
+def infer(ids,n):
+    cool()
+    t0=time.monotonic()
+    z=post('/completion',dict(prompt=ids,n_predict=n,cache_prompt=True,temperature=0,seed=61,return_tokens=True,stream=False))
+    t=z['timings']
+    assert z['tokens_evaluated']==t['prompt_n']+t['cache_n']==len(ids),(len(ids),t)
+    elapsed=time.monotonic()-t0
+    with open(tag+'.requests','a') as f:
+        print(json.dumps(dict(digest=hashlib.sha256(json.dumps(ids).encode()).hexdigest(),depth=len(ids),limit=n,
+            generated=t['predicted_n'],tokens=z['tokens'],text=z['content'])),file=f)
+    return z,elapsed
+def bench():
+    for _ in range(1200):
+        if p.poll()!=None:raise RuntimeError('server exit '+str(p.returncode))
+        try:
+            if post('/health').get('status')=='ok':break
+        except (OSError,ValueError):pass
+        time.sleep(.25)
+    else:raise RuntimeError('health')
+    questions=json.loads((src/'questions.json').read_text())
+    source='\n'.join(line[9:] for line in Path('corpus/prefix.conllu').read_text().splitlines() if line.startswith('# text = '))
+    marker='<<<CORPUS_SLOT>>>'
+    def prompt(q):
+        return post('/apply-template',dict(messages=[dict(role='user',content=q)]))['prompt']
+    template=prompt('Achtergrondtekst uit een verzameling encyclopedische zinnen.\n'+marker+'\nEinde achtergrondtekst. Beantwoord de volgende afzonderlijke vraag en negeer de bovenstaande tekst.\n<<<QUESTION_SLOT>>>')
+    a,b=template.split(marker)
+    prefix=tok(a+source)
+    assert len(prefix)>16384
+    facts=json.loads((src/'facts.json').read_text())
+    for pos,name,num,city in facts:
+        code=tok(f'\nArchiefbericht. Project {name} heeft dossiernummer {num}. De vestigingsplaats van project {name} is {city}.\n')
+        prefix[pos:pos+len(code)]=code
+    infer(tok(prompt(questions['nl'])),16)
+    from chat import exercise
+    # Profile 22 caches BPE pieces. Size unseen question text outside
+    # the measured process so preparing the benchmark cannot prime it.
+    if profile=='p22' and not audit:
+        import struct
+        with sp.Popen(['./tokenize22',model],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL) as helper:
+            def independent(text):
+                data=text.encode()
+                helper.stdin.write(struct.pack('<I',len(data))+data)
+                helper.stdin.flush()
+                n=struct.unpack('<I',helper.stdout.read(4))[0]
+                return list(struct.unpack('<%di'%n,helper.stdout.read(4*n)))
+            try:
+                exercise(tag,post,tok,prompt,prefix,template,questions,infer,cool,independent)
+            finally:helper.stdin.close()
+            assert helper.wait(timeout=10)==0
+    else:
+        exercise(tag,post,tok,prompt,prefix,template,questions,infer,cool,tok)
+try:bench()
+finally:stop()
