@@ -45,5 +45,5 @@ def check(tag):
     print(res['first'])
     print(tag,n,res['identical_rows'],res['equal'],h.hexdigest())
     (o/'checks'/(tag+'.trace.json')).write_text(json.dumps(res,indent=2)+'\n')
-    if tag in ('strict','q4only') and not res['equal']:raise SystemExit('precision failure')
+    if not res['equal']:raise SystemExit('precision failure')
 for tag in sys.argv[1:]:check(tag)

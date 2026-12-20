@@ -22,11 +22,12 @@ export CUDA_CACHE_PATH="$PWD/cache" XDG_CACHE_HOME="$PWD/cache" PYTHONDONTWRITEB
 mkdir -p cache
 for x in ${!LLAMA_ARG_@} ${!GGML_CUDA_@};do unset "$x";done
 unset MICRO14 TRACE14 PASCAL14
-case "${PASCAL_MATRIX14:-q4}" in
-    both) binary=pascal-server14; program=pascal-server14;;
-    q4) binary=server14q4; program=pascal-server14-q4;;
-    *) echo "Kies PASCAL_MATRIX14=q4 of both." >&2;exit 2;;
-esac
+profile=${PASCAL_MODE15:-attention}
+[[ "$profile" = attention || "$profile" = combined ]] || exit 2
+binary=pascal-server15
+if [[ "$profile" = combined ]];then binary=server-combined;fi
+program=pascal-server15
+if [[ "$profile" = combined ]];then program=pascal-server15-combined;fi
 port=${PASCAL_PORT:-8080}
 kv=f16
 ram=${PASCAL_RAM_MIB:-0}
@@ -47,6 +48,20 @@ if ! cmp -s "$O/linux-x64/$binary" "$program";then
     install -m755 "$O/linux-x64/$binary" "$program"
 fi
 python3 "$S/fetch.py" 7B-Q40
+export PASCAL_ATT15=1
+extra=()
+if [[ "$profile" = combined ]];then
+    if ! echo "7838eb832916f555954e6190ab30503c1d2327f60a71bbb1907183889a7ce1b7  micro15.bin" | sha256sum --status -c -;then
+        if ! sha256sum -c --status "$S/index.sha256";then
+            echo "Voor de optionele voorspeller zijn de vijf gecontroleerde taalindexen nodig. Zie Start.txt." >&2
+            exit 1
+        fi
+        python3 "$S/micro.py" micro15.bin
+    fi
+    echo "7838eb832916f555954e6190ab30503c1d2327f60a71bbb1907183889a7ce1b7  micro15.bin" | sha256sum --status -c -
+    export MICRO14="$PWD/micro15.bin"
+    extra=(--spec-type ngram-simple --spec-ngram-simple-size-m 3)
+fi
 case "${1:-start}" in
   prepare) exit 0;;
   start) ;;
@@ -58,4 +73,4 @@ files=(models/7B-Q40/*.gguf)
 exec "./$program" --offline -m "${files[0]}" --host 127.0.0.1 --port "$port" --alias pascal-qwen \
     --no-ui --cors-origins localhost --no-context-shift -np 1 -c 16640 -ngl 99 -b 128 -ub 128 -t 8 -fa on \
     -ctk "$kv" -ctv "$kv" --cache-ram "$ram" --ctx-checkpoints 0 --fit off --temp 0 --seed 61 --no-warmup \
-    "${opt[@]}"
+    "${extra[@]}" "${opt[@]}"

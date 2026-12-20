@@ -1,7 +1,8 @@
 // Compare the shipping kernels against serial, unpermuted DP4A reference rows.
-#include "matrix14.cu"
+#include "matrix15.cu"
 #include <algorithm>
 #include <vector>
+bool dispatch15(ggml_backend_cuda_context&,ggml_tensor*){return false;}
 bool packed(void*){return false;}
 template<bool Q> __global__ void reference14(const void*w,const block_q8_1*x,float*y,int nb){
     int row=blockIdx.x,lane=threadIdx.x,part=threadIdx.y,tid=32*part+lane;
@@ -49,7 +50,7 @@ template<bool Q>void bench14(int k,int rows){
     else init14<<<(blocks+255)/256,256>>>((block_q4_0*)a,blocks);
     act14<<<(3*pitch+255)/256,256>>>(x,3*pitch);
     CUDA_CHECK(cudaMemcpy(b,a,bytes,cudaMemcpyDeviceToDevice));
-    layout14(Q?14:2,b,blocks,k,false,0);
+    if(!Q)layout14(2,b,blocks,k,false,0);
     cudaEvent_t start,end;CUDA_CHECK(cudaEventCreate(&start));CUDA_CHECK(cudaEventCreate(&end));
     for(int n=1;n<=3;n++){
         auto run=[&](int fast){
@@ -71,7 +72,7 @@ template<bool Q>void bench14(int k,int rows){
         for(auto&t:times)std::sort(t,t+9);
         printf("%d %d %d %d %.3f %.3f %d\n",k,rows,n,bytes,times[0][4],times[1][4],rows*n);fflush(stdout);
     }
-    layout14(Q?14:2,b,blocks,k,true,0);equal(a,b,bytes/4);
+    if(!Q)layout14(2,b,blocks,k,true,0);equal(a,b,bytes/4);
     printf("restored %d %d %d\n",k,rows,bytes);
     cudaEventDestroy(start);cudaEventDestroy(end);
     cudaFree(a);cudaFree(b);cudaFree(x);cudaFree(y);cudaFree(z);cudaFree(err);

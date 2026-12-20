@@ -25,6 +25,8 @@ void common_speculative_draft(common_speculative *s){
     auto &a=*d.prompt;
     d.result->clear();
     int limit=d.n_max<0?2:std::min(d.n_max,2);
+    // Keep batches inside a 256-position KV allocation window.
+    limit=std::min(limit,255-int(a.size()%256));
     T recent[3]={d.id_last,-1,-1};
     for(int i=1;i<=2&&int(a.size())>=i;i++)recent[i]=a[a.size()-i];
     double joint=1;
@@ -45,7 +47,7 @@ void common_speculative_draft(common_speculative *s){
         }
         if(count>0 && score<.65f){id=vote;score=count>=2?.91f:.65f;}
         joint*=score;
-        if(id<0 || joint<(j?.48:std::clamp(.24-.40*(hits/tries),.09,.24)))break;
+        if(id<0 || joint<(j?.64:std::clamp(.64-.60*(hits/tries),.28,.58)))break;
         d.result->push_back(id);recent[2]=recent[1];recent[1]=recent[0];recent[0]=id;
     }
     proposed+=d.result->size();
@@ -63,6 +65,6 @@ int main(int argc,char **argv){
         for(int i=0;i<65536;i++)if(table[i].id<0||table[i].id>=151643)return 2;
     }
     int rc=llama_server(argc,argv);
-    fprintf(stderr,"P14 micro=%d proposed=%d accepted=%d\n",int(bool(table)),proposed,accepted);
+    fprintf(stderr,"P15 micro=%d proposed=%d accepted=%d\n",int(bool(table)),proposed,accepted);
     return rc;
 }

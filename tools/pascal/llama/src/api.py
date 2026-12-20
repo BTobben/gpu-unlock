@@ -28,7 +28,8 @@ def test():
     except web.HTTPError as e:assert e.code==401
     else:raise AssertionError('missing key accepted')
     z=post(path,data);ans=z['choices'][0]['message']['content']
-    assert z['usage']['completion_tokens']==32 and ans and not z['timings'].get('draft_n',0)
+    assert z['usage']['completion_tokens']==32 and ans
+    assert bool(z['timings'].get('draft_n',0))==(os.getenv('PASCAL_MODE15')=='combined')
     pieces=[];done=False
     with req(path,dict(data,stream=True)) as stream:
         assert 'text/event-stream' in stream.headers['Content-Type']
@@ -42,7 +43,7 @@ def test():
     assert c['choices'][0]['text'] and c['usage']['completion_tokens']==12
     s=post(path,dict(data,temperature=.6,max_tokens=8))
     assert s['usage']['completion_tokens']==8 and not s['timings'].get('draft_n',0)
-    print(json.dumps(dict(model=alias,health=True,models=True,missing_key=401,chat_tokens=32,chat=ans,stream_equal=True,done=done,completion_tokens=12,temperature_06_no_draft=True)))
+    print(json.dumps(dict(model=alias,health=True,models=True,missing_key=401,chat_tokens=32,draft=z["timings"].get("draft_n",0),chat=ans,stream_equal=True,done=done,completion_tokens=12,temperature_06_no_draft=True)))
 def stop(*unused):
     if p.poll() is None:
         p.terminate()

@@ -4,16 +4,17 @@
 #include "common-reduce.cuh"
 #include "vecdotq.cuh"
 #include "stripe.cuh"
-#include "tiles.cuh"
+#include "head15.cuh"
+bool dispatch15(ggml_backend_cuda_context&,ggml_tensor*);
 #include "fattn.cuh"
 #include <dlfcn.h>
 #include <cstdlib>
 #include <cstring>
 #include <cstdio>
 bool packed(void*);
-static long counts[3],head,split;
+static long counts[3],head,split,att[3];
 struct Monitor14{
-    ~Monitor14(){fprintf(stderr,"P14 q4=%ld,%ld,%ld q6=%ld split_attention=%ld\n",counts[0],counts[1],counts[2],head,split);}
+    ~Monitor14(){fprintf(stderr,"P15 q4=%ld,%ld,%ld shared_head=%ld split=%ld grouped=%ld,%ld,%ld\n",counts[0],counts[1],counts[2],head,split,att[0],att[1],att[2]);}
 } monitor14;
 int selected(int type,int k,int n){
     if(type==2 && ((k==3584 && (n==3584||n==512||n==18944)) || (k==18944 && n==3584)))return 1;
@@ -21,36 +22,15 @@ int selected(int type,int k,int n){
     return 0;
 }
 void layout14(int type,void* w,int blocks,int k,bool back,cudaStream_t st){
-    if(type==14){permute(14,w,blocks,back,st);return;}
+    if(type!=2)abort();
     if(blocks%(4*(k/32)) || (uintptr_t)w%16)abort();
 #define STRIPE(K) if(back)stripe14<K,true><<<blocks/(4*K),256,0,st>>>((uint4*)w);else stripe14<K,false><<<blocks/(4*K),256,0,st>>>((uint4*)w)
     if(k==3584){STRIPE(112);}else if(k==18944){STRIPE(592);}else abort();
 #undef STRIPE
     CUDA_CHECK(cudaGetLastError());
 }
-// Keep the head's original lane assignment, DP4A correction and FP32 ordering.
-template<int N> __global__ void logits14(const void *w,const block_q8_1 *x,int pitch,float *y){
-    int lane=threadIdx.x,part=threadIdx.y%2,g=threadIdx.y/2;
-    int row=blockIdx.x*2+g;
-    float sum[N][2]={};
-    #pragma unroll 2
-    for(int k=lane/16+2*part;k<14;k+=4){
-        #pragma unroll
-        for(int t=0;t<N;t++)for(int r=0;r<2;r++)
-            sum[t][r]+=dot6<14>(w,x+t*pitch+8*k,((row*2)+r)*14+k,lane%16);
-    }
-    __shared__ float buf[2][N][2][32];
-    if(part)for(int t=0;t<N;t++)for(int r=0;r<2;r++)buf[g][t][r][lane]=sum[t][r];
-    __syncthreads();
-    if(part)return;
-    #pragma unroll
-    for(int t=0;t<N;t++)for(int r=0;r<2;r++){
-        float f=warp_reduce_sum<32,true>(sum[t][r]+buf[g][t][r][lane]);
-        if(!lane)y[t*152064+2*row+r]=f;
-    }
-}
 template<int N> void launch14(int k,int rows,const void *w,const block_q8_1 *x,int pitch,float *y,cudaStream_t st){
-    if(rows==152064){logits14<N><<<rows/4,dim3(32,4),0,st>>>(w,x,pitch,y);head++;return;}
+    if(rows==152064){head15<N><<<rows/2,dim3(32,4),0,st>>>((const block_q6_K*)w,x,pitch,y);head++;return;}
     counts[N-1]++;
     if(k==3584)mat14<112,N,2,2,true><<<rows/8,dim3(32,4),0,st>>>((const unsigned char*)w,x,pitch,y,rows);
     else mat14<592,N,1,2,true><<<rows/4,dim3(32,2),0,st>>>((const unsigned char*)w,x,pitch,y,rows);
@@ -60,7 +40,8 @@ void ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context &ctx,const ggml_tensor *w
     static auto ref=reinterpret_cast<decltype(&ggml_cuda_mul_mat_vec_q)>(
             dlsym(RTLD_NEXT,"_Z23ggml_cuda_mul_mat_vec_qR25ggml_backend_cuda_contextPK11ggml_tensorS3_S3_PS1_PK29ggml_cuda_mm_fusion_args_host"));
     if(!ref)abort();
-    if(!packed(w->data)){ref(ctx,w,x,ids,y,f);return;}
+    bool multi=getenv("MICRO14") && x->ne[1]>=2 && x->ne[1]<=3 && selected(w->type,w->ne[0],w->ne[1])==2;
+    if(!multi&&!packed(w->data)){ref(ctx,w,x,ids,y,f);return;}
     int k=w->ne[0],rows=w->ne[1],n=x->ne[1];
     if(!selected(w->type,k,rows)||ids||f||!ggml_is_matrix(w)||!ggml_is_matrix(x)||!ggml_is_matrix(y)||
        !ggml_is_contiguous(w)||!ggml_is_contiguous(x)||!ggml_is_contiguous(y)||
@@ -85,6 +66,8 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context &ctx,ggml_tensor *dst){
     static auto ref=reinterpret_cast<decltype(&ggml_cuda_flash_attn_ext)>(dlsym(RTLD_NEXT,"_Z24ggml_cuda_flash_attn_extR25ggml_backend_cuda_contextP11ggml_tensor"));
     if(!ref)abort();
     auto q=dst->src[0],m=dst->src[3];
+    if(getenv("PASCAL_ATT15") && (q->ne[1]==1 || (getenv("MICRO14") && q->ne[1]<=3))
+       && dispatch15(ctx,dst)){att[q->ne[1]-1]++;return;}
     if(!getenv("MICRO14")||q->ne[1]<2||q->ne[1]>3||!m||q->ne[3]!=1||q->ne[2]!=28||dst->ne[2]!=q->ne[1]){
         ref(ctx,dst);return;
     }

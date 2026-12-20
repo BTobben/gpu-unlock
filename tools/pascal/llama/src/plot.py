@@ -12,8 +12,8 @@ def label(x,y,t,size=18,bold=400,c='#172e3b',anchor='start'):
     s.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="DejaVu Sans, sans-serif" font-size="{size}" fill="{c}" font-weight="{bold}">{t}</text>')
 def line(x,y,x1,y1,color,dash='none'):
     s.append(f'<path d="M{x} {y}L{x1} {y1}" stroke="{color}" stroke-width="1.3" stroke-dasharray="{dash}"/>')
-label(42,40,'GTX 1070    /    FASE 14    ·    QWEN2.5-7B-INSTRUCT    ·    Q4_0',16,700,'#346579')
-label(42,88,'Hoe snel is fase 14 bij gelijke precisie?',35,700)
+label(42,40,'GTX 1070    /    FASE 15    ·    QWEN2.5-7B-INSTRUCT    ·    Q4_0',16,700,'#346579')
+label(42,88,'Wat levert gedeelde attention op?',35,700)
 label(42,125,'Tokens per seconde bij vijf schrijfopdrachten. De score telt correcte antwoorden op de documentvragen.',19,400,'#465e6c')
 for j,d in enumerate(['8192','16384']):
     x=272+j*485
@@ -23,18 +23,18 @@ for j,d in enumerate(['8192','16384']):
         xx=x+n*6.4
         line(xx,221,xx,579,'#ac5427' if n==50 else '#d7dfe1','5 4' if n==50 else 'none')
         label(xx,211,'Doel 50' if n==50 else str(n),15,600,'#ac5427' if n==50 else '#465e6c','middle')
-    winner='q4only'
+    winner=max(keys,key=lambda k:m[k][d]['all']['tps'])
     for k,key in enumerate(keys):
-        y=253+k*57
+        y=257+k*69
         a=m[key][d];v=a['all']['tps'];cnt=a['qa']['count']+a['extra']['count'];score=a['qa']['correct']+a['extra']['correct']
-        c='#08755b' if key==winner else '#5c748e' if key=='stock' else '#8b6558' if key in ['fase12','fase13'] else '#3a7489'
+        c='#08755b' if key==winner else '#5c748e' if key=='stock' else '#677990' if key=='q4only' else '#3a7489'
         if j==0:label(42,y+7,names[key],18,600 if key==winner else 400)
         end=x+v*6.4
         s.append(f'<rect x="{x}" y="{y-13}" width="{v*6.4:.2f}" height="26" rx="3" fill="{c}"/>')
         label(end-9,y+6,fmt(v),17,700,'#ffffff','end')
         label(x+400,y+7,f'{score}/{cnt}',19,700,'#324d60','middle')
 line(42,602,1205,602,'#d7dfe1')
-label(42,638,'Groen toont de aanbevolen versie. Alle drie fase 14-varianten gaven bitgelijke scores ten opzichte van llama.cpp.',17)
+label(42,638,'Groen markeert de snelste meting. Alle geteste servers gaven bitgelijke scores ten opzichte van llama.cpp.',17)
 label(42,670,'Bij 16K zijn drie extra vragen gesteld. De scores meten het terugvinden van feiten in één document.',17)
 label(42,701,'De snelheid omvat het vastleggen van scores en sluit het inlezen van de prompt uit.',17)
 s.append('</svg>')

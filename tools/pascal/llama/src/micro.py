@@ -1,5 +1,5 @@
 """One fixed 1 MiB candidate table from the previously frozen UD counts."""
-import struct,hashlib
+import struct,hashlib,sys
 from pathlib import Path
 src=Path(__file__).parent
 best=[0.0]*65536
@@ -14,5 +14,6 @@ for rec in (src/'index.sha256').read_text().splitlines():
         if score<=best[slot]:continue
         best[slot]=score
         struct.pack_into('<Qif',data,slot*16,key,token,(count+.1)/(total+3))
-Path('micro14.bin').write_bytes(data)
+assert hashlib.sha256(data).hexdigest()=='7838eb832916f555954e6190ab30503c1d2327f60a71bbb1907183889a7ce1b7'
+Path(sys.argv[1] if len(sys.argv)>1 else 'micro14.bin').write_bytes(data)
 print(len(data),hashlib.sha256(data).hexdigest())

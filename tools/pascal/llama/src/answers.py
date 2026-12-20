@@ -8,7 +8,7 @@ for f in sorted((o/'repeat').glob('*.jsonl')):
     names[f.stem]=names[f.stem[:-7]]+' (herhaling)'
     data[f.stem]=[json.loads(line) for line in f.read_text().splitlines()]
 questions=json.loads((Path(__file__).parent/'questions.json').read_text())
-out=['GTX 1070 • fase 14 • antwoorden per opdracht','===========================================','',
+out=['GTX 1070 • fase 15 • antwoorden per opdracht','===========================================','',
 'De schrijfproeven eindigen op de tokenlimiet. Een afgebroken laatste woord',
 'is dus geen bewijs van een taalfout. De teksten hieronder zijn onbewerkt.',
 'De labels goed en fout slaan alleen op de afzonderlijke controlevragen.','']
