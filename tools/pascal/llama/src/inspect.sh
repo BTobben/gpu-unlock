@@ -1,12 +1,10 @@
 #!/bin/bash
 set -euo pipefail
-# Count static signed DP4A sites for the relevant vector-product PTX entries.
-for binary in "$B/libggml-cuda.so" experiment small/experiment; do
-    echo "${binary##*/}  $(sha256sum "$binary" | cut -d' ' -f1)"
-    cuda/bin/cuobjdump -arch sm_61 -ptx "$binary" | awk '
-    /[.]entry / {if (f!="" && count) print f,count; f=$0; sub(/^[.]visible /,"",f); count=0}
-    /dp4a\.s32\.s32/ {count++}
-    END {if (f!="" && count) print f,count}' |
-    grep -E '^\.entry _Z(13mul_mat_vec_qIL9ggml_type(6|7|8|12|13|14)E|8pascal_kI)' |
-    awk '{print $2,$3}' | sed -E 's/\( / /' | c++filt
-done
+# Static machine-code counts, not dynamic instruction counts.
+cuda/bin/cuobjdump -sass -arch sm_61 experiment | c++filt | awk '
+function flush() {if (k!="" && dp) print k,dp,vec,prmt}
+/Function : / {flush(); k=$0; sub(/^.*Function : /,"",k); sub(/>\(.*/,">",k);dp=0;vec=0;prmt=0}
+/IDP\.4A/ {dp++}
+/LDG\..*128/ {vec++}
+/PRMT/ {prmt++}
+END {flush()}'

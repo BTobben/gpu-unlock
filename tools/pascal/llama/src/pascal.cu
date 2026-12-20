@@ -1,116 +1,117 @@
-// Single-vector K quant experiments for GP104. Reuse b13525's DP4A block
-// products. Preserve the reference reduction tree even for the one-warp case.
+// Fixed-width, single-vector GP104 kernels. No weight repacking or persistent buffers.
 #include "common-context.cuh"
 #include "common-reduce.cuh"
-#include "mmvq.cuh"
 #include "vecdotq.cuh"
 #include <type_traits>
 
-template<int Q> __device__ __forceinline__ float dot(const void * w, const block_q8_1 * x, int b, int i) {
-    if constexpr (Q == 12) return vec_dot_q4_K_q8_1(w,x,b,i);
-    if constexpr (Q == 13) return vec_dot_q5_K_q8_1(w,x,b,i);
-    return vec_dot_q6_K_q8_1(w,x,b,i);
+// The aligned 16-byte header contains two halves and all twelve scale bytes.
+// PRMT gathers two scales and two minima without per-thread local arrays.
+template<int Q> __device__ __forceinline__ float dot4(const void * __restrict__ w,
+        const block_q8_1 * __restrict__ x, int b, int lane) {
+    constexpr int size=Q==12?144:176;
+    auto p=(const unsigned char*)w+size*b;
+    const uint4 h=__ldg((const uint4*)p);
+    const int j=lane/4,i=lane%4;
+    const unsigned sel=(j&1)?0x7632:0x5410;
+    unsigned s=__byte_perm(h.y,h.z,sel);
+    unsigned a=__byte_perm(h.w,h.w>>4,sel);
+    unsigned sm=j<2 ? (s&0x3f3f3f3fu) : ((a&0x0f0f0f0fu)|((s>>2)&0x30303030u));
+    const auto *v=(const unsigned *)(p+size-128)+8*j+i;
+    unsigned vl=v[0],vr=v[4],hl=0,hr=0;
+    if constexpr(Q==13) {
+        const auto *high=(const unsigned *)(p+16)+i;
+        hl=high[0]>>(2*j);hr=high[4]>>(2*j);
+    }
+    float d=0,m=0;
+    #pragma unroll
+    for(int r=0;r<2;r++) {
+        const block_q8_1 &t=x[2*j+r];
+        const int *u=(const int*)t.qs+i;
+        unsigned l=(vl>>(4*r))&0x0f0f0f0f, z=(vr>>(4*r))&0x0f0f0f0f;
+        if constexpr(Q==13){
+            l|=(hl<<(4-r))&0x10101010;z|=(hr<<(4-r))&0x10101010;
+        }
+        int prod=ggml_cuda_dp4a(l,u[0],ggml_cuda_dp4a(z,u[4],0));
+        int sum=ggml_cuda_dp4a(0x01010101,u[0],ggml_cuda_dp4a(0x01010101,u[4],0));
+        float dx=__low2float(t.ds);
+        d+=dx*(prod*(int)((sm>>(8*r))&63));
+        m+=dx*(sum*(int)((sm>>(16+8*r))&63));
+    }
+    return __half2float(__ushort_as_half(h.x&65535))*d-__half2float(__ushort_as_half(h.x>>16))*m;
 }
 
-template<int Q, int blocks, int warps>
-__global__ void pascal_k(const void *__restrict__ w, const block_q8_1 *__restrict__ x,
-                         float *__restrict__ y, const float *__restrict__ bias, int rows) {
-    constexpr int per_cta = 4/warps;
-    unsigned lane=threadIdx.x, row=blockIdx.x*per_cta + threadIdx.y/warps;
-    unsigned band=lane/16, iqs=(lane%16)*2;
-    unsigned start=row*blocks;
-    float a=0, b=0;
-    if constexpr (warps==1) {
-        #pragma unroll 2
-        for (int j=0;j<blocks;j+=4) {
+template<int Q, bool fast> __device__ __forceinline__ float dot(const void *w,
+        const block_q8_1 *x,int b,int lane) {
+    if constexpr (Q==14) return vec_dot_q6_K_q8_1(w,x,b,lane*2);
+    else if constexpr (fast) return dot4<Q>(w,x,b,lane);
+    else if constexpr (Q==12) return vec_dot_q4_K_q8_1(w,x,b,lane*2);
+    else return vec_dot_q5_K_q8_1(w,x,b,lane*2);
+}
+
+// Each row keeps the two original partial sums and the same warp reduction.
+// R=2 reuses activations for a pair of rows, W selects the number of warps per row.
+template<int Q,int NB,int W,int R,bool fast,int CTA,int UNROLL>
+__global__ void gp104(const void *__restrict__ w,const block_q8_1 *__restrict__ x,
+                      float *__restrict__ y,const float *__restrict__ bias) {
+    constexpr int groups=CTA/W;
+    unsigned lane=threadIdx.x,group=threadIdx.y/W,local=lane%16,band=lane/16;
+    unsigned row=(blockIdx.x*groups+group)*R;
+    float a[R]={},b[R]={};
+    if constexpr(W==1) {
+        #pragma unroll UNROLL
+        for(int j=0;j<NB;j+=4){
             unsigned k=j+band;
-            if (k<blocks) a+=dot<Q>(w,x+k*8,start+k,iqs);
-            if (k+2<blocks) b+=dot<Q>(w,x+(k+2)*8,start+k+2,iqs);
+            #pragma unroll
+            for(int r=0;r<R;r++){
+                unsigned base=(row+r)*NB+k;
+                a[r]+=dot<Q,fast>(w,x+8*k,base,local);
+                if(k+2<NB)b[r]+=dot<Q,fast>(w,x+8*(k+2),base+2,local);
+            }
         }
-        a+=b;
+        #pragma unroll
+        for(int r=0;r<R;r++)a[r]+=b[r];
     } else {
-        __shared__ float partial[per_cta][32];
-        unsigned h=threadIdx.y%2;
-        #pragma unroll 2
-        for (unsigned k=band+2*h;k<blocks;k+=4)
-            a+=dot<Q>(w,x+k*8,start+k,iqs);
-        if (h) partial[threadIdx.y/2][lane]=a;
+        __shared__ float part[groups][R][32];
+        unsigned half=threadIdx.y%2;
+        #pragma unroll UNROLL
+        for(unsigned k=band+2*half;k<NB;k+=4){
+            #pragma unroll
+            for(int r=0;r<R;r++)a[r]+=dot<Q,fast>(w,x+8*k,(row+r)*NB+k,local);
+        }
+        if(half)for(int r=0;r<R;r++)part[group][r][lane]=a[r];
         __syncthreads();
-        if (h) return;
-        a+=partial[threadIdx.y/2][lane];
+        if(half)return;
+        #pragma unroll
+        for(int r=0;r<R;r++)a[r]+=part[group][r][lane];
     }
-    a=warp_reduce_sum<32,true>(a);
-    if (!lane) y[row]=bias ? a+bias[row] : a;
-}
-
-bool launch_k(int mode, int type, int k, int rows, const void *w, const void *x, float *y,
-              const float *bias, cudaStream_t stream) {
-    if (rows%4 || rows<4 || (mode!=1 && mode!=2)) return false;
-    auto run=[&](auto q, auto nb) {
-        constexpr int Q=decltype(q)::value, blocks=decltype(nb)::value;
-        const auto *v=static_cast<const block_q8_1 *>(x);
-        if (mode==1) pascal_k<Q,blocks,1><<<rows/4,dim3(32,4),0,stream>>>(w,v,y,bias,rows);
-        else pascal_k<Q,blocks,2><<<rows/2,dim3(32,4),0,stream>>>(w,v,y,bias,rows);
-    };
-    auto width=[&](auto q) {
-        switch(k) {
-            case 1536: run(q,std::integral_constant<int,6>{}); break;
-            case 8960: run(q,std::integral_constant<int,35>{}); break;
-            case 2048: run(q,std::integral_constant<int,8>{}); break;
-            case 11008: run(q,std::integral_constant<int,43>{}); break;
-            case 3584: run(q,std::integral_constant<int,14>{}); break;
-            case 18944: run(q,std::integral_constant<int,74>{}); break;
-            default: return false;
-        }
-        return true;
-    };
-    switch(type) {
-        case GGML_TYPE_Q4_K: return width(std::integral_constant<int,12>{});
-        case GGML_TYPE_Q5_K: return width(std::integral_constant<int,13>{});
-        case GGML_TYPE_Q6_K: return width(std::integral_constant<int,14>{});
-        default: return false;
+    #pragma unroll
+    for(int r=0;r<R;r++){
+        float f=warp_reduce_sum<32,true>(a[r]);
+        if(!lane)y[row+r]=bias?f+bias[row+r]:f;
     }
 }
-
-struct Plan {
-    struct Choice {int type,k,n,mode;};
-    Choice table[64];
-    int n=0;
-    long calls=0, used[3]={}, warps[3]={};
-    Plan() {
-        const char *path=getenv("PASCAL_TABLE");
-        if (!path) return;
-        FILE *f=fopen(path,"r");
-        if (!f) {perror(path); exit(2);}
-        while(n<64) {
-            auto &r=table[n];
-            if (fscanf(f,"%d%d%d%d",&r.type,&r.k,&r.n,&r.mode)!=4) break;
-            ++n;
-        }
-        fclose(f);
+template<int Q,int NB>
+static bool launch(int mode,int rows,const void*w,const void*x,float*y,const float*bias,cudaStream_t stream){
+    const block_q8_1 *v=static_cast<const block_q8_1*>(x);
+#define CASE(M,W,R,F,C,U) case M: gp104<Q,NB,W,R,F,C,U><<<rows/((C/W)*R),dim3(32,C),0,stream>>>(w,v,y,bias);return true
+    switch(mode){
+        CASE(1,1,1,false,4,2);
+        CASE(2,2,1,false,4,2);
+        CASE(3,1,1,true,4,2);
+        CASE(4,2,1,true,4,2);
+        CASE(5,1,2,false,4,1);
+        CASE(6,1,2,true,4,1);
+        CASE(7,1,1,true,8,1);
+        CASE(8,2,2,true,4,1);
+        CASE(9,1,1,true,4,4);
+        CASE(10,2,1,true,2,1);
+        default:return false;
     }
-    ~Plan() {
-        fprintf(stderr,"K_PLAN calls=%ld q4=%ld q5=%ld q6=%ld one=%ld two=%ld\n",
-            calls,used[0],used[1],used[2],warps[1],warps[2]);
-    }
-};
-static Plan plan;
-bool pascal_dispatch(const ggml_tensor *w, const ggml_tensor *x, const ggml_tensor *ids,
-                     ggml_tensor *y,const ggml_cuda_mm_fusion_args_device &f,
-                     const void *q,cudaStream_t stream) {
-    ++plan.calls;
-    if (!plan.n || ids || f.gate || f.shared_up || f.gate_bias || f.x_scale || f.gate_scale
-        || f.x_bias_type!=GGML_TYPE_F32 || y->type!=GGML_TYPE_F32 || !ggml_is_matrix(w)
-        || !ggml_is_vector(x) || !ggml_is_vector(y) || !ggml_is_contiguous(w)
-        || !ggml_is_contiguous(y) || w->ne[1]!=y->ne[0]) return false;
-    for (int i=0;i<plan.n;i++) {
-        const auto &r=plan.table[i];
-        if (r.type!=w->type || r.k!=w->ne[0] || r.n!=w->ne[1]) continue;
-        if(!launch_k(r.mode,r.type,r.k,r.n,w->data,q,(float*)y->data,(const float*)f.x_bias,stream))
-            return false;
-        CUDA_CHECK(cudaGetLastError());
-        ++plan.used[r.type-12]; ++plan.warps[r.mode];
-        return true;
-    }
-    return false;
+#undef CASE
+}
+bool launch_k(int mode,int type,int k,int rows,const void*w,const void*x,float*y,const float*bias,cudaStream_t stream){
+    if(rows<=0||rows%8||(k!=3584&&k!=18944)||((uintptr_t)w%16))return false;
+#define QCASE(Q) case Q: return k==3584?launch<Q,14>(mode,rows,w,x,y,bias,stream):launch<Q,74>(mode,rows,w,x,y,bias,stream)
+    switch(type){QCASE(12);QCASE(13);QCASE(14);default:return false;}
+#undef QCASE
 }

@@ -1,21 +1,19 @@
 from pathlib import Path
-import csv,statistics,sys
-d=Path(sys.argv[1])
-data=list(csv.DictReader((d/'tune.csv').open()))
-assert data
-shapes={}
-for r in data:
-    key=tuple(int(r[k]) for k in ('type','k','rows'))
-    shapes.setdefault(key,[[],[],[]])[int(r['mode'])].append(r)
-with (d/'plan.txt').open('w') as f, (d/'selection.csv').open('w') as s:
-    out=csv.writer(s)
-    out.writerow(['type','k','rows','example','stock_us','one_us','two_us','bit_equal_1','bit_equal_2','choice'])
-    for key,allrows in shapes.items():
-        assert all(len(rr)==9 for rr in allrows)
-        t=[statistics.median(float(r['us']) for r in rr) for rr in allrows]
-        same=[all(int(r['bit_equal']) for r in rr) for rr in allrows]
-        choices=[i for i in [1,2] if same[i] and t[i]<.98*t[0]]
-        choice=min(choices,key=t.__getitem__) if choices else 0
-        print(key,[round(x,2) for x in t],same,choice)
-        out.writerow([*key,allrows[0][0]['name'],*t,*same[1:],choice])
-        if choice: print(*key,choice,file=f)
+import csv,statistics as st,sys,collections
+root=Path(sys.argv[1])
+shapes=collections.defaultdict(lambda:collections.defaultdict(list))
+for r in csv.DictReader((root/'tune.csv').open()):
+    shapes[tuple(int(r[q]) for q in ['type','k','rows'])][int(r['mode'])].append(r)
+assert len(shapes)==7,len(shapes)
+with (root/'phase4.txt').open('w') as f,(root/'selection.csv').open('w') as g:
+    w=csv.writer(g);w.writerow(['type','k','rows','mode','stock_us','candidate_us','all_bit_equal','median_gain_pct','wins','chosen'])
+    for s,ms in shapes.items():
+        median={m:st.median(float(r['us']) for r in rr) for m,rr in ms.items()}
+        valid={m:all(int(r['bit_equal']) for r in rr) for m,rr in ms.items()}
+        wins={m:sum(float(r['us'])<float(b['us']) for r,b in zip(rr,ms[0])) for m,rr in ms.items()}
+        assert all(len(rr)==11 for rr in ms.values())
+        eligible=[m for m in ms if m and valid[m] and median[m]<.975*median[0] and wins[m]>=7]
+        best=min(eligible,key=median.get) if eligible else 0
+        if best:print(*s,best,file=f)
+        print(s,'mode',best, 'times',[(m,round(median[m],1),wins[m]) for m in sorted(ms) if valid[m]], 'excluded',[m for m in ms if not valid[m]])
+        for m in sorted(ms):w.writerow([*s,m,median[0],median[m],int(valid[m]),round(100*(1-median[m]/median[0]),3),wins[m],int(m==best)])

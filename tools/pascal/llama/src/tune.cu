@@ -4,6 +4,7 @@
 #include "mmvq.cuh"
 #include "gguf.h"
 #include <random>
+#include <algorithm>
 #include <vector>
 #include <set>
 #include <tuple>
@@ -62,9 +63,12 @@ int main(int argc, char **argv) {
         CUDA_CHECK(cudaMemcpy(dw,w.data(),bytes,cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(dx,x.data(),x.size()*sizeof(block_q8_1),cudaMemcpyHostToDevice));
         std::vector<float> ref(rows), result(rows);
-        int repeats=std::min(512,std::max(3,int(780000000ull/bytes)));
-        for (int t=-1;t<9;t++) for (int j=0;j<3;j++) {
-            int m=t<0?j:(j+t)%3;
+        int repeats=std::min(192,std::max(1,int(320000000ull/bytes)));
+        std::vector<int> modes={0,1,2,3,4,5,6,7,8,9,10};
+        if(type==GGML_TYPE_Q6_K)modes={0,1,2,5,7,8,9,10};
+        for (int t=-1;t<11;t++) {
+            if(t>=0)std::shuffle(modes.begin(),modes.end(),rnd);
+            for (int m:modes) {
             CUDA_CHECK(cudaMemsetAsync(dy,255,rows*sizeof(float),stream));
             CUDA_CHECK(cudaEventRecord(start,stream));
             for (int i=0;i<repeats;i++) {
@@ -85,6 +89,7 @@ int main(int argc, char **argv) {
             double us=1000.*ms/repeats;
             if (t>=0) printf("%s,%d,%d,%d,%d,%d,%d,%.7f,%.6f,%.9g,%d\n",name,type,k,rows,t,m,
                 repeats,us,bytes/(us*1000),maxdiff,!memcmp(result.data(),ref.data(),rows*sizeof(float)));
+        }
         }
         fflush(stdout);
         CUDA_CHECK(cudaFree(dw)); CUDA_CHECK(cudaFree(dx)); CUDA_CHECK(cudaFree(dy));

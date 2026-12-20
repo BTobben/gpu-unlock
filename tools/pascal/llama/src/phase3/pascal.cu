@@ -7,9 +7,6 @@
 #include <type_traits>
 
 template<int Q> __device__ __forceinline__ float dot(const void * w, const block_q8_1 * x, int b, int i) {
-    if constexpr (Q == 6) return vec_dot_q5_0_q8_1(w,x,b,i);
-    if constexpr (Q == 7) return vec_dot_q5_1_q8_1(w,x,b,i);
-    if constexpr (Q == 8) return vec_dot_q8_0_q8_1(w,x,b,i);
     if constexpr (Q == 12) return vec_dot_q4_K_q8_1(w,x,b,i);
     if constexpr (Q == 13) return vec_dot_q5_K_q8_1(w,x,b,i);
     return vec_dot_q6_K_q8_1(w,x,b,i);
@@ -20,24 +17,23 @@ __global__ void pascal_k(const void *__restrict__ w, const block_q8_1 *__restric
                          float *__restrict__ y, const float *__restrict__ bias, int rows) {
     constexpr int per_cta = 4/warps;
     unsigned lane=threadIdx.x, row=blockIdx.x*per_cta + threadIdx.y/warps;
-    constexpr unsigned group=Q==8?4:(Q<8?2:16), stride=32/group, ratio=Q<=8?1:8;
-    unsigned band=lane/group, iqs=(lane%group)*2;
+    unsigned band=lane/16, iqs=(lane%16)*2;
     unsigned start=row*blocks;
     float a=0, b=0;
     if constexpr (warps==1) {
         #pragma unroll 2
-        for (int j=0;j<blocks;j+=2*stride) {
+        for (int j=0;j<blocks;j+=4) {
             unsigned k=j+band;
-            if (k<blocks) a+=dot<Q>(w,x+k*ratio,start+k,iqs);
-            if (k+stride<blocks) b+=dot<Q>(w,x+(k+stride)*ratio,start+k+stride,iqs);
+            if (k<blocks) a+=dot<Q>(w,x+k*8,start+k,iqs);
+            if (k+2<blocks) b+=dot<Q>(w,x+(k+2)*8,start+k+2,iqs);
         }
         a+=b;
     } else {
         __shared__ float partial[per_cta][32];
         unsigned h=threadIdx.y%2;
         #pragma unroll 2
-        for (unsigned k=band+stride*h;k<blocks;k+=2*stride)
-            a+=dot<Q>(w,x+k*ratio,start+k,iqs);
+        for (unsigned k=band+2*h;k<blocks;k+=4)
+            a+=dot<Q>(w,x+k*8,start+k,iqs);
         if (h) partial[threadIdx.y/2][lane]=a;
         __syncthreads();
         if (h) return;
@@ -57,19 +53,18 @@ bool launch_k(int mode, int type, int k, int rows, const void *w, const void *x,
         else pascal_k<Q,blocks,2><<<rows/2,dim3(32,4),0,stream>>>(w,v,y,bias,rows);
     };
     auto width=[&](auto q) {
-        if constexpr ((decltype(q)::value) < 12) {
-            if(k!=896) return false;
-            run(q,std::integral_constant<int,28>{});
-        } else {
-            if(k!=4864) return false;
-            run(q,std::integral_constant<int,19>{});
+        switch(k) {
+            case 1536: run(q,std::integral_constant<int,6>{}); break;
+            case 8960: run(q,std::integral_constant<int,35>{}); break;
+            case 2048: run(q,std::integral_constant<int,8>{}); break;
+            case 11008: run(q,std::integral_constant<int,43>{}); break;
+            case 3584: run(q,std::integral_constant<int,14>{}); break;
+            case 18944: run(q,std::integral_constant<int,74>{}); break;
+            default: return false;
         }
         return true;
     };
     switch(type) {
-        case GGML_TYPE_Q5_0: return width(std::integral_constant<int,6>{});
-        case GGML_TYPE_Q5_1: return width(std::integral_constant<int,7>{});
-        case GGML_TYPE_Q8_0: return width(std::integral_constant<int,8>{});
         case GGML_TYPE_Q4_K: return width(std::integral_constant<int,12>{});
         case GGML_TYPE_Q5_K: return width(std::integral_constant<int,13>{});
         case GGML_TYPE_Q6_K: return width(std::integral_constant<int,14>{});
@@ -81,7 +76,7 @@ struct Plan {
     struct Choice {int type,k,n,mode;};
     Choice table[64];
     int n=0;
-    long calls=0, used[15]={}, warps[3]={};
+    long calls=0, used[3]={}, warps[3]={};
     Plan() {
         const char *path=getenv("PASCAL_TABLE");
         if (!path) return;
@@ -95,8 +90,8 @@ struct Plan {
         fclose(f);
     }
     ~Plan() {
-        fprintf(stderr,"K_PLAN calls=%ld q4=%ld q5=%ld q6=%ld one=%ld two=%ld q50=%ld q51=%ld q80=%ld\n",
-            calls,used[12],used[13],used[14],warps[1],warps[2],used[6],used[7],used[8]);
+        fprintf(stderr,"K_PLAN calls=%ld q4=%ld q5=%ld q6=%ld one=%ld two=%ld\n",
+            calls,used[0],used[1],used[2],warps[1],warps[2]);
     }
 };
 static Plan plan;
@@ -114,7 +109,7 @@ bool pascal_dispatch(const ggml_tensor *w, const ggml_tensor *x, const ggml_tens
         if(!launch_k(r.mode,r.type,r.k,r.n,w->data,q,(float*)y->data,(const float*)f.x_bias,stream))
             return false;
         CUDA_CHECK(cudaGetLastError());
-        ++plan.used[r.type]; ++plan.warps[r.mode];
+        ++plan.used[r.type-12]; ++plan.warps[r.mode];
         return true;
     }
     return false;

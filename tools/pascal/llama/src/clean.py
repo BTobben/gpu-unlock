@@ -1,20 +1,15 @@
-"""Remove only the verified checkpoint files after checking the matching measurements."""
+"""Remove only the verified download paths after all validation steps are complete."""
 from pathlib import Path
-import json,sys,os
-root=Path(os.environ['O'])
-key=sys.argv[1]
-out=root/key
-models=json.loads(Path(__file__).with_name('models.json').read_text())
-items=models[key]
-assert (out/'quality-stock.csv').read_bytes()==(out/'quality-pascal.csv').read_bytes()
-assert len((out/'quality-stock.csv').read_text().splitlines())==49
-for i in range(1,5):
-    for mode in ('stock','pascal'):
-        data=json.loads((out/f'{i}-{mode}.json').read_text())
-        assert len(data)==2 and all(r['backends']=='CUDA' and len(r['samples_ts'])==(1 if key.startswith('7B') else 2) and Path(r['model_filename']).name==items[0]['name'] for r in data)
-for item in items:
-    f=Path('models')/key/item['name']
-    if f.exists():
-        assert not f.is_symlink() and f.stat().st_size==item['size']
-        f.unlink()
-        print('Removed benchmark copy',f)
+import os,json,sys
+k=sys.argv[1]
+d=Path(os.environ['O'])/k
+assert len(list(d.glob('tg64-*.json')))==18 and len(list(d.glob('tg128-*.json')))==8
+assert (d/'text-stock.txt').read_bytes()==(d/'text-phase4.txt').read_bytes()
+assert (d/'validate-quality.csv').read_bytes()==(d/'reference.csv').read_bytes()
+assert (d/'summary.csv').is_file()
+for item in json.loads(Path(__file__).with_name('models.json').read_text())[k]:
+    p=Path('models')/k/item['name']
+    if not p.exists():continue
+    assert not p.is_symlink() and p.stat().st_size==item['size']
+    p.unlink()
+    print('Removed',p)

@@ -33,13 +33,13 @@ int main(int argc, char **argv) {
         const auto *name=gguf_get_tensor_name(model,id);
         auto type=gguf_get_tensor_type(model,id);
         if (!strcmp(name,"token_embd.weight") || type==GGML_TYPE_F32) continue;
-        CHECK(type==GGML_TYPE_Q5_0 || type==GGML_TYPE_Q5_1 || type==GGML_TYPE_Q4_K || type==GGML_TYPE_Q5_K || type==GGML_TYPE_Q6_K || type==GGML_TYPE_Q8_0);
-
+        CHECK(type==GGML_TYPE_Q4_K || type==GGML_TYPE_Q5_K || type==GGML_TYPE_Q6_K || type==GGML_TYPE_Q8_0);
+        if (type==GGML_TYPE_Q8_0) continue;
         auto dims=gguf_get_tensor_ne(model,id);
         int k=dims[0],rows=dims[1];
         if (!seen.emplace(int(type),k,rows).second) continue;
         size_t bytes=gguf_get_tensor_size(model,id);
-        CHECK(bytes==rows*ggml_row_size(type,k) && bytes<600000000 && k%32==0);
+        CHECK(bytes==rows*ggml_row_size(type,k) && bytes<600000000 && k%256==0);
         std::vector<char> w(bytes);
         std::vector<block_q8_1> x(k/32);
         CHECK(!fseek(file,gguf_get_data_offset(model)+gguf_get_tensor_offset(model,id),SEEK_SET));
