@@ -1,0 +1,83 @@
+"""One physical card, fixed GGUF, continuous NVML telemetry and bounded runs."""
+if not __debug__:
+    raise SystemExit('Integrity checks require Python without -O')
+import os,sys,ctypes as c,csv,time,json,re,fcntl,subprocess as sp,signal,statistics as st
+from pathlib import Path
+src=Path(__file__).resolve().parent
+o=Path(os.environ['O']);B=Path(os.environ['B']);C=Path(os.environ['C']);V=Path(os.environ['V'])
+gpu=c.CDLL('libnvidia-ml.so.1')
+h=c.c_void_p()
+assert gpu.nvmlInit_v2()==0 and gpu.nvmlDeviceGetHandleByIndex_v2(0,c.byref(h))==0
+class RAM(c.Structure):_fields_=[(i,c.c_ulonglong) for i in ('total','free','used')]
+class Util(c.Structure):_fields_=[(i,c.c_uint) for i in ('gpu','memory')]
+def read(n,*a,wide=False):
+    v=c.c_ulonglong() if wide else c.c_uint()
+    ret=getattr(gpu,'nvmlDeviceGet'+n)(h,*a,c.byref(v))
+    if ret and n=='CurrentClocksThrottleReasons':return -1
+    assert not ret,(n,ret)
+    return v.value
+def free():
+    m=RAM();assert gpu.nvmlDeviceGetMemoryInfo(h,c.byref(m))==0
+    return m.free//1048576
+def mode():
+    return int(sp.check_output(['nvidia-settings','-t','-q','[gpu:0]/GPUPowerMizerMode'],text=True).strip())
+def counters():
+    s=sp.check_output(['nvidia-smi','-q','-d','PERFORMANCE'],text=True)
+    return [int(re.search(k+r'\s*:\s*(\d+) us',s).group(1)) for k in ('SW Power Capping','HW Thermal Slowdown','HW Power Braking')]
+def append(path,row):
+    with path.open('a',newline='') as f:
+        w=csv.DictWriter(f,fieldnames=row.keys())
+        if f.tell()==0:w.writeheader()
+        w.writerow(row)
+def safeexit(signum,frame):raise KeyboardInterrupt
+for sig in (signal.SIGTERM,signal.SIGHUP):signal.signal(sig,safeexit)
+def run(tag,which,cmd,dest,cfg=None,limit=66,power=False,minfree=4600):
+    if dest.exists():return
+    env=dict(os.environ)
+    for k in list(env):
+        if k.startswith(('GGML_VK_','GGML_CUDA_','PASCAL_')) or k in ['MICRO14','TRACE14','PASCAL14','CUDA_DEVICE_MAX_CONNECTIONS','CUDA_LAUNCH_BLOCKING']:env.pop(k,None)
+    assert which=='cuda'
+    env['LD_LIBRARY_PATH']=f'{B}:{C}'
+    if cfg:env.update(cfg)
+    with open('single.lock','a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        deadline=time.monotonic()+180
+        while read('Temperature',0)>limit or free()<minfree:
+            if time.monotonic()>deadline:raise RuntimeError(('cooling/VRAM',tag,read('Temperature',0),free()))
+            time.sleep(.8)
+        prior=mode()
+        before=counters()
+        t0=time.monotonic(); log=Path(tag+'.log');out=Path(tag+'.partial')
+        try:
+            assert not power
+            actual=mode()
+            print(time.strftime('%F %T'),tag,'mode',actual,flush=True)
+            with log.open('w') as err,out.open('w') as f:
+                p=sp.Popen(cmd,env=env,stdout=f,stderr=err)
+                try:
+                    while p.poll() is None:
+                        elapsed=round(time.monotonic()-t0,3)
+                        temp=read('Temperature',0);mb=free()
+                        u=Util();assert gpu.nvmlDeviceGetUtilizationRates(h,c.byref(u))==0
+                        append(o/'driver/sensors.csv',dict(run=tag,s=elapsed,local=time.strftime('%T'),temp_C=temp,free_MiB=mb,
+                         gpu_pct=u.gpu,mem_busy_pct=u.memory,sm_MHz=read('ClockInfo',1),mem_MHz=read('ClockInfo',2),
+                         power_W=read('PowerUsage')/1000,fan_pct=read('FanSpeed'),pstate=read('PerformanceState'),
+                         pci_gen=read('CurrPcieLinkGeneration'),pci_width=read('CurrPcieLinkWidth'),
+                         reasons=read('CurrentClocksThrottleReasons',wide=True)))
+                        if temp>=81 or mb<140 or elapsed>800:raise RuntimeError(('guard',tag,temp,mb,elapsed))
+                        time.sleep(.25)
+                finally:
+                    if p.poll() is None:p.terminate();p.wait(timeout=12)
+        finally:
+            assert mode()==prior
+        assert mode()==prior
+        diff=[b-a for a,b in zip(before,counters())]
+        msg=log.read_text(errors='replace')
+        if p.returncode:raise RuntimeError(msg[-1600:])
+        append(o/'driver/conditions.csv',dict(run=tag,backend=which,mode_before=prior,mode_used=actual,mode_after=mode(),
+              connections=env.get('CUDA_DEVICE_MAX_CONNECTIONS','default'),wait=env.get('PASCAL_CPU_WAIT','default'),
+              cap_us=diff[0],thermal_us=diff[1],brake_us=diff[2],wall_s=round(time.monotonic()-t0,3)))
+        with (o/'checks/runtime.txt').open('a') as f:
+            print(tag,*[s for s in msg.splitlines() if any(t in s for t in ('eval time','P5 ','P6 ','P7 ','P8 ','P9 ','P10 ','P11 ','P12 ','P13 ','P14 ','P15 ','P16 ','P17 ','P18 ','P21 ','P20 ','P19 ','HTTP10 ','FILL10 ','CUDA wait=','offloaded ','model buffer size','KV buffer size','GeForce GTX','flash_attn =','flash_attn   '))],sep='\n',file=f)
+        out.replace(dest)
+        log.unlink()
