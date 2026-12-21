@@ -1,0 +1,66 @@
+{
+  "meta": [
+    {
+      "tag": "k5-stock-chat-wide-clean",
+      "vocab": 248320,
+      "layers": 33,
+      "sampler": 0,
+      "prep": 0,
+      "prefix": 0
+    },
+    {
+      "tag": "k5-portable-chat-wide-clean",
+      "vocab": 248320,
+      "layers": 33,
+      "sampler": 30,
+      "prep": 3432,
+      "prefix": 25
+    }
+  ],
+  "checks": [
+    {
+      "depth": 8192,
+      "name": "kort",
+      "tokens": 32,
+      "sha256": "f8f392ead1dfef64383dbf1c52ffb918b5f9537777ff62d5b445c6e32285d3e7",
+      "scores": 7946240
+    },
+    {
+      "depth": 8192,
+      "name": "medium",
+      "tokens": 64,
+      "sha256": "80b88b513fee9646aec9349a59da48dcfc2997b916c9ef20f2ef1402e2e78bd7",
+      "scores": 15892480
+    },
+    {
+      "depth": 8192,
+      "name": "code",
+      "tokens": 5,
+      "sha256": "a75dfbfa8dc092b0326146c947f00a943f50b78f09328a6a9d4746d52de00129",
+      "scores": 1241600
+    },
+    {
+      "depth": 16384,
+      "name": "kort",
+      "tokens": 32,
+      "sha256": "d61253921df9814559653102ea8b047060ec83c70d13ac3a8ec7a6e1a6686517",
+      "scores": 7946240
+    },
+    {
+      "depth": 16384,
+      "name": "medium",
+      "tokens": 64,
+      "sha256": "aa428784e5243290cca7527257184dc18fd4fda7df297fa3bc4633c66733f2fb",
+      "scores": 15892480
+    },
+    {
+      "depth": 16384,
+      "name": "code",
+      "tokens": 5,
+      "sha256": "520d29fb11df264bc9d7436d607742cbfc1ed7368aae9416025681ae57072c17",
+      "scores": 1241600
+    }
+  ],
+  "scores": 50160640,
+  "identical": true
+}
