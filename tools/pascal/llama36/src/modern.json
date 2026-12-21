@@ -1,0 +1,114 @@
+{
+  "q4": {
+    "name": "Qwen3.5-4B-Q4_0.gguf",
+    "size": 2583221408,
+    "sha256": "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb",
+    "repo": "unsloth/Qwen3.5-4B-GGUF",
+    "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+    "quant": "Q4_0"
+  },
+  "q2": {
+    "name": "Qwen3.5-2B-Q4_0.gguf",
+    "size": 1214873856,
+    "sha256": "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1",
+    "repo": "unsloth/Qwen3.5-2B-GGUF",
+    "revision": "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+    "quant": "Q4_0"
+  },
+  "gemma": {
+    "name": "gemma-4-E2B-it-Q4_0.gguf",
+    "size": 2841481184,
+    "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
+    "repo": "ggml-org/gemma-4-E2B-it-GGUF",
+    "revision": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+    "quant": "Q4_0"
+  },
+  "lfm3": {
+    "name": "LFM3-1.7B-Q4_K_M.gguf",
+    "size": 1099627808,
+    "sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+    "repo": "LiquidAI/LFM3-1.7B-GGUF",
+    "revision": "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
+    "quant": "Q4_K_M"
+  },
+  "ministral": {
+    "name": "Ministral-3-3B-Instruct-2512-Q4_0.gguf",
+    "size": 2046375200,
+    "sha256": "bd1eef40a7fdb1ba9728ec977bd4aab40fb76993d6ec37377fd6522703dc88a5",
+    "repo": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+    "revision": "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
+    "quant": "Q4_0"
+  },
+  "lfm25": {
+    "name": "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+    "size": 730895168,
+    "sha256": "b1b3de114215d9507409a662a501a631095a479a419584e8a2ded6304b19b4f5",
+    "repo": "LiquidAI/LFM2.5-1.2B-Instruct-GGUF",
+    "revision": "8ed288026e23958ad9dfa92d53ed773a8eee7125",
+    "quant": "Q4_K_M"
+  },
+  "q9": {
+    "name": "Qwen3.5-9B-Q4_0.gguf",
+    "size": 5379417312,
+    "sha256": "17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24",
+    "repo": "unsloth/Qwen3.5-9B-GGUF",
+    "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+    "quant": "Q4_0"
+  },
+  "k4": {
+    "name": "Qwen3.5-4B-Q4_K_M.gguf",
+    "size": 2740937888,
+    "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    "repo": "unsloth/Qwen3.5-4B-GGUF",
+    "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+    "quant": "Q4_K_M"
+  },
+  "k5": {
+    "name": "Qwen3.5-4B-Q5_K_M.gguf",
+    "size": 3143656608,
+    "sha256": "8814232b85594dcd46c50e5b8b29324a7efe9e746edbe8a3d1df3d3fce7aad39",
+    "repo": "unsloth/Qwen3.5-4B-GGUF",
+    "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+    "quant": "Q5_K_M"
+  },
+  "q8": {
+    "name": "Qwen3.5-4B-Q8_0.gguf",
+    "size": 4482403488,
+    "sha256": "10cc391b403021dd11c614679d2fd92f611c3681d29e29651b717316965d61e1",
+    "repo": "unsloth/Qwen3.5-4B-GGUF",
+    "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+    "quant": "Q8_0"
+  },
+  "llama1": {
+    "name": "Llama-3.2-1B-Instruct-Q4_0.gguf",
+    "size": 773025824,
+    "sha256": "66bfbb2d48bdb77cd56bd03ef820deff3c4a74b1a09de3b917ae13e72c1a70c2",
+    "repo": "unsloth/Llama-3.2-1B-Instruct-GGUF",
+    "revision": "b69aef112e9f895e6f98d7ae0949f72ff09aa401",
+    "quant": "Q4_0"
+  },
+  "smol3": {
+    "name": "SmolLM3-3B-Q4_0.gguf",
+    "size": 1811456544,
+    "sha256": "7077558daebcbb2b598aef526e420f82517d766084aff0e03950c56b86429622",
+    "repo": "unsloth/SmolLM3-3B-GGUF",
+    "revision": "a7bc17204c8a326d6bd6e466e076959eddae2025",
+    "quant": "Q4_0"
+  },
+  "q08": {
+    "name": "Qwen3.5-0.8B-Q4_K_M.gguf",
+    "size": 532517120,
+    "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+    "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+    "revision": "6ab461498e2023f6e3c1baea90a8f0fe38ab64d0",
+    "quant": "Q4_K_M"
+  },
+  "q25": {
+    "name": "Qwen3.5-2B-Q5_K_M.gguf",
+    "size": 1435238656,
+    "sha256": "1885b3a9195f8cc09da9a7a7a75afdc1e8d5cbf9fc4a499c3961dddea37098ac",
+    "repo": "unsloth/Qwen3.5-2B-GGUF",
+    "revision": "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+    "quant": "Q5_K_M"
+  }
+}
