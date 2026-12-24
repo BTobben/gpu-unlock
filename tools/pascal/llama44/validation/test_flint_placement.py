@@ -93,6 +93,46 @@ class FlintPlacementChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "verified 8K release"):
             verify(self.native, self.pinned, depth=16384)
 
+    def test_32k_keeps_topology_and_requires_larger_kv_buffers(self):
+        import hashlib
+        _, placement, _ = read_run(self.native, fixed=False)
+        topology_sha256 = hashlib.sha256(json.dumps(placement[:2]).encode()).hexdigest()
+        self.enterContext(patch("verify_flint_placement.WEIGHT_AND_CONTEXT_PLACEMENT_SHA256",
+                                topology_sha256))
+        blocks = copy.deepcopy(self.run["rows"][:-len(PROBES)])
+        for size in range(DEPTH, 32768, 512):
+            row = copy.deepcopy(blocks[-1])
+            row["depth"] = size
+            row["timings"]["cache_n"] = size - 512
+            blocks.append(row)
+        probes = copy.deepcopy(self.run["rows"][-len(PROBES):])
+        for row in probes:
+            row["depth"] = 32768
+            row["timings"]["cache_n"] = 32768 - 512
+        settings = self.run["settings"] + [
+            "0.0 I llama_kv_cache: CUDA0 KV buffer size = 910.00 MiB",
+            "0.0 I llama_kv_cache: CUDA0 KV buffer size = 52.50 MiB",
+        ]
+        full = self.run | {"ctx": 33280, "rows": blocks + probes, "settings": settings}
+        self.native.write_text(json.dumps(full))
+        for path in self.pinned:
+            path.write_text(json.dumps(full | {"ngl": GPU_LAYERS, "fixed_placement": True}))
+        self.assertEqual(len(verify(self.native, self.pinned, depth=32768)), 4)
+        pinned = full | {"ngl": GPU_LAYERS, "fixed_placement": True}
+        changed = copy.deepcopy(pinned)
+        changed["rows"][6]["text"] = "different"
+        self.pinned[-1].write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError, "prefix build differs"):
+            verify(self.native, self.pinned, depth=32768)
+        self.pinned[-1].write_text(json.dumps(pinned))
+        self.native.write_text(json.dumps(full | {"settings": settings[:-1]}))
+        with self.assertRaisesRegex(ValueError, "full-size 32K F16 KV"):
+            verify(self.native, self.pinned, depth=32768)
+        other = full | {"tensor_buffers": [["blk.22.ffn_up_exps.weight", "CPU"]]}
+        self.native.write_text(json.dumps(other))
+        with self.assertRaisesRegex(ValueError, "tensor or cache placement"):
+            verify(self.native, self.pinned, depth=32768)
+
     def test_override_patterns_cover_only_selected_ffn_layers(self):
         import re
         patterns = [arg.removesuffix("=CPU") for arg in CPU_OVERRIDES.split(",")]

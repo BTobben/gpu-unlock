@@ -1,0 +1,162 @@
+[
+  {
+    "trial": "flint-placement-32768-native-1",
+    "input_tokens": 32768,
+    "server_context": 33280,
+    "gpu_kv_mib": [
+      52.5,
+      910.0
+    ],
+    "compared_prefix_requests": 63,
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "ef3fd74fd77e01f38c76ee8fc8f4041aed4a043041829e254453132a1ca8ae06",
+    "native_fit_target_mib": 270,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 69,
+    "minimum_free_mib": 230,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "7deb11c6e5a0cf66e4d9f9ebbaf8b7a2549555315e798d3af03b42b631f21542",
+        "output_tokens_sha256": "29825ef59e1a32f5adeb94ed68794d7c92a6a692ed146e1a51f76b2b18fc755f",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 12.47977015980744
+      },
+      "write-en": {
+        "prompt_sha256": "12b4e3a18d35bb38a3cb33a4df74e975317a6f722eb4db6d9189c7cd5f314c68",
+        "output_tokens_sha256": "9d4f7089b3cfd1c1e427464869148c8259b93930d3bf40edc585f290103cce0e",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 14.317255765893982
+      },
+      "lookup": {
+        "prompt_sha256": "5cdbf2b3dfb4255deabff199676d79fff981d9a355a60ba672ab884127d33712",
+        "output_tokens_sha256": "3ce26f6740b5948b3ddd9553fb0f1f1bdcf5dae0b85dfa81d20ffed83081247d",
+        "stop": "eos",
+        "n": 93,
+        "decode_tokens_per_s": 15.098077604447106
+      }
+    }
+  },
+  {
+    "trial": "flint-placement-32768-pinned-1",
+    "input_tokens": 32768,
+    "server_context": 33280,
+    "gpu_kv_mib": [
+      52.5,
+      910.0
+    ],
+    "compared_prefix_requests": 63,
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "ef3fd74fd77e01f38c76ee8fc8f4041aed4a043041829e254453132a1ca8ae06",
+    "native_fit_target_mib": null,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 69,
+    "minimum_free_mib": 221,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "7deb11c6e5a0cf66e4d9f9ebbaf8b7a2549555315e798d3af03b42b631f21542",
+        "output_tokens_sha256": "29825ef59e1a32f5adeb94ed68794d7c92a6a692ed146e1a51f76b2b18fc755f",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 12.385460839280992
+      },
+      "write-en": {
+        "prompt_sha256": "12b4e3a18d35bb38a3cb33a4df74e975317a6f722eb4db6d9189c7cd5f314c68",
+        "output_tokens_sha256": "9d4f7089b3cfd1c1e427464869148c8259b93930d3bf40edc585f290103cce0e",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 12.872289903687884
+      },
+      "lookup": {
+        "prompt_sha256": "5cdbf2b3dfb4255deabff199676d79fff981d9a355a60ba672ab884127d33712",
+        "output_tokens_sha256": "3ce26f6740b5948b3ddd9553fb0f1f1bdcf5dae0b85dfa81d20ffed83081247d",
+        "stop": "eos",
+        "n": 93,
+        "decode_tokens_per_s": 14.790720944754087
+      }
+    }
+  },
+  {
+    "trial": "flint-placement-32768-pinned-2",
+    "input_tokens": 32768,
+    "server_context": 33280,
+    "gpu_kv_mib": [
+      52.5,
+      910.0
+    ],
+    "compared_prefix_requests": 63,
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "ef3fd74fd77e01f38c76ee8fc8f4041aed4a043041829e254453132a1ca8ae06",
+    "native_fit_target_mib": null,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 69,
+    "minimum_free_mib": 215,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "7deb11c6e5a0cf66e4d9f9ebbaf8b7a2549555315e798d3af03b42b631f21542",
+        "output_tokens_sha256": "29825ef59e1a32f5adeb94ed68794d7c92a6a692ed146e1a51f76b2b18fc755f",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 13.273922644662457
+      },
+      "write-en": {
+        "prompt_sha256": "12b4e3a18d35bb38a3cb33a4df74e975317a6f722eb4db6d9189c7cd5f314c68",
+        "output_tokens_sha256": "9d4f7089b3cfd1c1e427464869148c8259b93930d3bf40edc585f290103cce0e",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 14.444347465846802
+      },
+      "lookup": {
+        "prompt_sha256": "5cdbf2b3dfb4255deabff199676d79fff981d9a355a60ba672ab884127d33712",
+        "output_tokens_sha256": "3ce26f6740b5948b3ddd9553fb0f1f1bdcf5dae0b85dfa81d20ffed83081247d",
+        "stop": "eos",
+        "n": 93,
+        "decode_tokens_per_s": 14.849799124184672
+      }
+    }
+  },
+  {
+    "trial": "flint-placement-32768-pinned-3",
+    "input_tokens": 32768,
+    "server_context": 33280,
+    "gpu_kv_mib": [
+      52.5,
+      910.0
+    ],
+    "compared_prefix_requests": 63,
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "ef3fd74fd77e01f38c76ee8fc8f4041aed4a043041829e254453132a1ca8ae06",
+    "native_fit_target_mib": null,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 69,
+    "minimum_free_mib": 305,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "7deb11c6e5a0cf66e4d9f9ebbaf8b7a2549555315e798d3af03b42b631f21542",
+        "output_tokens_sha256": "29825ef59e1a32f5adeb94ed68794d7c92a6a692ed146e1a51f76b2b18fc755f",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 15.03272175743392
+      },
+      "write-en": {
+        "prompt_sha256": "12b4e3a18d35bb38a3cb33a4df74e975317a6f722eb4db6d9189c7cd5f314c68",
+        "output_tokens_sha256": "9d4f7089b3cfd1c1e427464869148c8259b93930d3bf40edc585f290103cce0e",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 15.111101965857914
+      },
+      "lookup": {
+        "prompt_sha256": "5cdbf2b3dfb4255deabff199676d79fff981d9a355a60ba672ab884127d33712",
+        "output_tokens_sha256": "3ce26f6740b5948b3ddd9553fb0f1f1bdcf5dae0b85dfa81d20ffed83081247d",
+        "stop": "eos",
+        "n": 93,
+        "decode_tokens_per_s": 15.884287797741912
+      }
+    }
+  }
+]

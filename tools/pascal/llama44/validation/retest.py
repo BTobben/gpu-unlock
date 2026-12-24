@@ -40,16 +40,17 @@ def model(key):
 def run(path,key,depths,margin=640,ngl='auto',label='',tensor_overrides=None):
     name=key+label
     final=D/(name+'.json')
+    placement_probe = label.startswith('-placement-')
+    ctx = flint_placement.context_for_depth(depths[0]) if placement_probe else 16896
     if final.exists():
         old=json.loads(final.read_bytes())
-        assert old['error'] is None and old['ctx']==16896
+        assert old['error'] is None and old['ctx']==ctx
         return
-    placement_probe = label.startswith('-placement-')
-    idle(min_free=6500 if tensor_overrides else 6100)
+    min_free = 6850 if tensor_overrides and ctx == flint_placement.CONTEXT_32K else 6500
+    idle(min_free=min_free if tensor_overrides else 6100)
     token=secrets.token_urlsafe(27)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    ctx=flint_placement.CONTEXT if placement_probe else 16896
     args=[str(b/'llama-server'),'--offline','-m',str(path),'--host','127.0.0.1','--port',str(port),'--alias',key,'--no-ui','--cors-origins','localhost','--no-context-shift','-np','1','-c',str(ctx),'-ngl',str(ngl),'-b','256','-ub','128','-t','8','-fa','on','-ctk','f16','-ctv','f16','--cache-ram','0','--ctx-checkpoints','3','--fit','on' if ngl=='auto' else 'off','--fit-target',str(margin),'--temp','0','--seed','61','--no-warmup','--reasoning','off','--log-verbosity','4']
     if tensor_overrides is not None:
         args.extend(('-ot', tensor_overrides))
@@ -133,7 +134,7 @@ def run(path,key,depths,margin=640,ngl='auto',label='',tensor_overrides=None):
             time.sleep(.25)
         else:raise RuntimeError('startup')
         state='setup'
-        if tensor_overrides is not None or (placement_probe and depths[0] == 16384):
+        if tensor_overrides is not None or (placement_probe and depths[0] >= 16384):
             load = log.read_text(errors='replace').rsplit("load_tensors: loading model tensors",1)[-1]
             sizes = re.findall(r"CUDA0 model buffer size =\s*(\d+\.\d+) MiB", load)
             if not sizes or sizes[-1] != flint_placement.MODEL_BUFFER_MIB:
@@ -257,8 +258,8 @@ def run(path,key,depths,margin=640,ngl='auto',label='',tensor_overrides=None):
 def placement_trials(mode, depth=flint_placement.DEPTH, fit_target=None):
     # A new subprocess (and a new server context) is used for every trial.
     # Hash the unmodified model once while holding the runtime lock.
-    if mode not in ('native', 'pinned') or depth not in (8192, 16384):
-        raise SystemExit('Usage: measure.sh --flint-placement native|pinned [8192|16384]')
+    if mode not in ('native', 'pinned') or depth not in flint_placement.DEPTHS:
+        raise SystemExit('Usage: measure.sh --flint-placement native|pinned [8192|16384|32768]')
     with (r/'.server.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         path = model('flint')
@@ -270,7 +271,9 @@ def placement_trials(mode, depth=flint_placement.DEPTH, fit_target=None):
         idle()
         margin = 720 if fixed else fit_target
         if margin is None:
-            margin = max(500, free() - flint_placement.PLANNER_NVML_GAP_MIB - flint_placement.NATIVE_FIT_CENTER_MIB)
+            extra_cache = flint_placement.EXTRA_KV_32K_MIB if depth == 32768 else 0
+            margin = max(180 if extra_cache else 500, free() - flint_placement.PLANNER_NVML_GAP_MIB
+                         - flint_placement.NATIVE_FIT_CENTER_MIB - extra_cache)
         for index in range(1, 4 if fixed else 2):
             cur = path.stat()
             assert (cur.st_ino, cur.st_size, cur.st_mtime_ns) == (st.st_ino, st.st_size, st.st_mtime_ns)
@@ -287,7 +290,7 @@ if __name__=='__main__':
 
         parser = argparse.ArgumentParser(prog='measure.sh --flint-placement')
         parser.add_argument('mode', choices=('native', 'pinned'))
-        parser.add_argument('depth', type=int, nargs='?', choices=(8192, 16384),
+        parser.add_argument('depth', type=int, nargs='?', choices=flint_placement.DEPTHS,
                             default=flint_placement.DEPTH)
         parser.add_argument('--fit-target', type=int, metavar='MIB')
         args = parser.parse_args(sys.argv[2:])
