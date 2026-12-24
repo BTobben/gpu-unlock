@@ -24,6 +24,29 @@ met een standaardserver en wijzigen de fase 44-API niet. Voor een korte
 compatibiliteitsproef ondersteunt de helper ook q9, q27, ministral en smol3.
 De uitgebreide eerdere metingen staan in grenstest.md en hertest.md.
 
+Voer voor dezelfde Flint-plaatsingsproef vanuit `tools/pascal/llama44` uit:
+
+```sh
+bash validation/measure.sh --flint-placement native 32768 --fit-target 270
+bash validation/measure.sh --flint-placement pinned 32768
+```
+
+Geef de vier volledige JSON-runs uit de door het script gemelde meetmappen
+aan `validation/verify_flint_placement.py --depth 32768`. Voor 8K en 16K
+wordt de overeenkomstige diepte gebruikt. De referentie gebruikt
+llama.cpp auto-fit, de drie andere runs starten ieder een nieuwe server met
+de vastgezette effectieve plaatsing. De controle weigert een gewijzigde
+tensor- of cacheplaatsing, andere tokenuitvoer en onveilige GPU-telemetrie.
+De 32K-fitwaarde 270 MiB was op de gemeten desktopbelasting nodig om
+dezelfde effectieve verdeling te krijgen; op een andere machine of bij
+ander vrij VRAM kan auto-fit een andere verdeling kiezen.
+
+De 64K-geheugencontrole staat in
+[flint-placement-64k-feasibility.json](flint-placement-64k-feasibility.json).
+Dit is een berekening met `llama-fit-params --fit-print on`, geen uitgevoerde
+64K-vergelijking. De vaste 32K-plaatsing wordt daarvoor niet stilzwijgend
+aangepast.
+
 Gebruik begrensde uitvoer en valideer structuur, inhoud en stopreden bij
 automatische verwerking. De voorbeeldcontrole in validation/output_checks.py
 is voor de synthetische testopdracht. Zij wijst ongeldige JSON en afgebroken

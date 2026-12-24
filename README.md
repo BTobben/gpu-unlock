@@ -28,6 +28,11 @@ to redo when NVIDIA releases a new driver.
 | **Turing** (RTX 20)       | RTX 2060, 2060 SUPER, 2070, 2070 SUPER, 2080, 2080 SUPER, 2080 Ti, Titan RTX                                           | Experimental              |
 | Blackwell (RTX 50)        |                                                                                                                        | Not supported             |
 
+**Pascal (including the GTX 1070) is not supported by the firmware unlock.**
+This fork also contains a separate [GTX 1070 llama.cpp/CUDA software
+baseline](tools/pascal/llama44/results/afsluiting.md). It does not change the
+NVIDIA driver, GPU firmware, or the supported-GPU list above.
+
 Laptops only stay unlocked if the dedicated GPU is never fully powered off.  
 Many laptops power it down when idle, which silently resets the unlock. Turning  
 off runtime power management with `options nvidia NVreg_DynamicPowerManagement=0x00`
@@ -79,6 +84,27 @@ Real workloads:
 Outputs are bit-identical before and after; only the speed changes. These
 numbers come from the [compatibility reports](https://github.com/Zagitta/gpu-unlock/issues)
 users have filed, where you can find full benchmark details and post your own.
+
+### Separate Pascal software baseline in this fork
+
+On one GTX 1070, the phase 44 Qwen3.5-4B Q4_0 CUDA profile was compared with
+stock llama.cpp b13525 using the same model and test prompts. The final API
+run measured tokens per second as follows. Generation starts at the second
+token; API speed includes time to the first token and stream completion.
+
+| Input | Stock generation | Phase 44 generation | Stock API | Phase 44 API |
+| --- | ---: | ---: | ---: | ---: |
+| 8K tokens | 46.40 | 54.24 | 34.72 | 49.10 |
+| 16K tokens | 43.66 | 50.72 | 31.01 | 45.20 |
+
+All 14 checked answers per profile matched the stock reference in this run;
+the separately checked FP32 scores also matched exactly. These results apply
+to the tested model, prompts, versions, and hardware. They do not establish
+bit-exact output for arbitrary models or prompts, nor a stable 50 tokens/s
+through the API. The [full method and results](tools/pascal/llama44/results/afsluiting.md)
+include limitations and the independent Flint placement checks at 8K, 16K,
+and 32K. Flint at 64K with the same placement was not run because its
+projected GPU memory exceeded the available memory.
 
 ---
 

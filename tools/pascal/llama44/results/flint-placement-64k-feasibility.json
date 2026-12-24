@@ -1,0 +1,64 @@
+{
+  "timestamp_utc": "2026-12-24T13:48:15.210242+00:00",
+  "status": "not_run_insufficient_vram_with_unchanged_placement",
+  "model": "flint-v1.1-UD-IQ2_XXS.gguf",
+  "model_sha256_from_manifest": "0c978b0e0bf711c5224cb3b25fa5c6acbc5ebd87f1a037359c2e3dd122aa00bd",
+  "placement_topology_sha256": "1f21b607a4f227e8d4a03260688128b9b239979867492ec4a0168c0b0ecc03bb",
+  "gpu": {
+    "name": "NVIDIA GeForce GTX 1070",
+    "total_mib": 8192,
+    "used_mib": 1074,
+    "free_mib": 7029,
+    "temp_c": 49
+  },
+  "settings": {
+    "n_gpu_layers": 50,
+    "gpu_model_buffer_mib": 5466.19,
+    "cache_k": "f16",
+    "cache_v": "f16",
+    "flash_attention": true,
+    "batch": 256,
+    "microbatch": 128,
+    "same_tensor_overrides": true
+  },
+  "llama_fit_print": {
+    "32768": {
+      "context": 33280,
+      "cuda_mib": {
+        "model": 5466,
+        "context": 962,
+        "compute": 103
+      },
+      "sum_mib": 6531
+    },
+    "65536": {
+      "context": 66048,
+      "cuda_mib": {
+        "model": 5466,
+        "context": 1858,
+        "compute": 111
+      },
+      "sum_mib": 7435
+    }
+  },
+  "measured_32k": {
+    "minimum_free_mib": 215,
+    "server_resident_mib": 6648,
+    "planner_sum_mib": 6531,
+    "source_runs": [
+      "flint-v1.1-UD-IQ2_XXS.gguf",
+      "flint-v1.1-UD-IQ2_XXS.gguf",
+      "flint-v1.1-UD-IQ2_XXS.gguf",
+      "flint-v1.1-UD-IQ2_XXS.gguf"
+    ]
+  },
+  "projection": {
+    "additional_cuda_mib": 904,
+    "estimated_server_resident_64k_mib": 7552,
+    "required_free_with_170_mib_guard_mib": 7722,
+    "current_free_mib": 7029,
+    "shortfall_with_guard_mib": 693
+  },
+  "server_starts_attempted": 0,
+  "exact_output_comparison": "not_possible_without_server_start"
+}
