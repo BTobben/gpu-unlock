@@ -41,7 +41,13 @@ def load_runs(directories):
                     assert a['output_tokens_sha256']==b['output_tokens_sha256']
             if not hold['error']:
                 assert result['peak_c']<81 and result['minimum_free_mib']>=170
-                assert len(rows)==(4 if hold['key'] in ('bolt','flint','q4') else 1)
+                if 'cache_regression' in hold:
+                    assert rows.keys()=={'write-a','write-b','json-schema'}
+                    assert hold['cache_regression']['repeat_matches'] is True
+                    assert hold['cache_regression']['output_tokens_sha256']==result['probes']['write-b']['output_tokens_sha256']
+                    result['cache_regression'] = hold['cache_regression']
+                else:
+                    assert len(rows)==(4 if hold['key'] in ('bolt','flint','q4') else 1)
             yield result
 
 

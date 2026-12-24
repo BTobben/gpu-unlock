@@ -11,6 +11,7 @@ cfg.update(extra)
 D=Path(os.environ['PASCAL_RESULT_DIR'])
 D.mkdir(exist_ok=True)
 sys.path.insert(0,str(f/'src'))
+from cache_regression import verify_cache
 from output_checks import ARCHIVE_SCHEMA, archive_record, incident_handoff
 from measure import free,read,mode,counters,gpu,h as device,Util
 class Process(ct.Structure):
@@ -178,6 +179,9 @@ def run(path,key,depths,margin=640,ngl='auto',label=''):
         assert first['timings']['cache_n']==repeated['timings']['cache_n']
         repeated['verified'] = all(first[f]==repeated[f] for f in ('text','tokens','stop'))
 
+        if label == '-cache-regression':
+            return
+
         # The handoff receives only the incident context, with no confidential record.
         handoff_ids = make_prompt('Write a two-sentence English support handoff. State the affected service and the recovery time.',public_body)
         prime(handoff_ids)
@@ -205,6 +209,17 @@ def run(path,key,depths,margin=640,ngl='auto',label=''):
     msg=log.read_text(errors='replace')
     notes=[s for s in msg.splitlines() if any(t in s for t in ('common_params_fit_impl:   - CUDA0','tensor overrides to CPU','RS buffer size','offloaded ','model buffer size','KV buffer size','compute buffer size','n_ctx_train ','flash_attn ','fit_params:','n_layer ','CPU_Mapped','CPU model','CUDA0 model','n_ctx_seq ','recurrent state','n_expert_used ','n_expert ','server is listening','error loading model','out of memory','failed to allocate','n_params ','n_params_active ')) and '/home/' not in s and '/mnt/' not in s]
     info=dict(cuda_disable_fusion=env.get("GGML_CUDA_DISABLE_FUSION"),prefill="blocks",key=key,name=path.name,ctx=ctx,margin=margin,ngl=ngl,started_free=base,mode_before=prior,mode_after=mode(),time_s=round(time.monotonic()-t0,2),counters=[j-i for i,j in zip(pre,counters())],error=fault or failure,settings=notes,rows=rows,schema='seconds state tempC freeMiB serverMiB gpuPct smMHz watts availableMiB swapMiB fanPct'.split(),samples=samples)
+    if label == '-cache-regression' and not info['error']:
+        try:
+            info['cache_regression'] = verify_cache(key, rows, notes)
+        except ValueError as exc:
+            failure = str(exc)
+            info['error'] = failure
+        else:
+            report = info['cache_regression']
+            print(f"{key}: identical repeats at {depths[0]} tokens, "
+                  f"release placement match={report['placement_matches_release']}, "
+                  f"release token match={report['tokens_match_release']}", flush=True)
     output=final if not info['error'] else D/(name+'.failed.json')
     output.write_text(json.dumps(info,ensure_ascii=False)+'\n')
     print(time.ctime(),name,'complete',info['error'],max(s[2] for s in samples),min(s[3] for s in samples),max(s[4] for s in samples),flush=True)
@@ -212,7 +227,11 @@ def run(path,key,depths,margin=640,ngl='auto',label=''):
     if failure is not None:raise RuntimeError(failure)
 if __name__=='__main__':
     supported = {"bolt":16384,"flint":8192,"q4":8192,"q9":512,"q27":512,"ministral":512,"smol3":512}
-    for key in sys.argv[1:]:
+    regression = sys.argv[1:2] == ['--cache-regression']
+    keys = sys.argv[2:] if regression else sys.argv[1:]
+    if not keys or (regression and any(key not in ('bolt', 'flint') for key in keys)):
+        raise SystemExit('Usage: measure.sh --cache-regression bolt flint')
+    for key in keys:
         if key not in supported:
             raise SystemExit(f"unsupported test model {key}")
         path = model(key)
@@ -221,4 +240,4 @@ if __name__=='__main__':
             fcntl.flock(lock,fcntl.LOCK_EX)
             cur = path.stat()
             assert (cur.st_ino,cur.st_size,cur.st_mtime_ns)==(st.st_ino,st.st_size,st.st_mtime_ns)
-            run(path,key,(supported[key],))
+            run(path,key,(supported[key],),label="-cache-regression" if regression else "")
