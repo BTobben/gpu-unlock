@@ -1,16 +1,3 @@
-# This fork also publishes a Pascal GTX 1070 software baseline
-
-The [Pascal GTX 1070 llama.cpp/CUDA branch](https://github.com/BTobben/gpu-unlock/tree/pascal/gtx1070)
-contains the measured implementation, validation code and full results.
-See the [baseline release](https://github.com/BTobben/gpu-unlock/releases/tag/pascal-gtx1070-baseline-v1.0.0)
-for the tested package. This work runs with the stock NVIDIA driver; it is
-separate from the RTX firmware unlock described below. **The firmware unlock
-does not support Pascal.**
-
----
-
-## Original RTX firmware unlock
-
 ![gpu-unlock: full-speed tensor cores for GeForce RTX](assets/banner.svg)
 
 ### Your GeForce runs AI at half speed. This fixes it.
@@ -20,6 +7,13 @@ does not support Pascal.**
 **Up to 2× FP16 / BF16 / TF32 tensor throughput** · **+25–55% LLM prefill** · **+25–50% fine-tuning** · **+30–55% image generation**
 
 [Supported GPUs](#supported-gpus) · [Benchmarks](#what-you-get) · [Install](#how-to-install) · [FAQ](#faq) · [Support](#support-me)
+
+> **Pascal / GTX 1070:** this fork also contains a
+> [separate llama.cpp/CUDA baseline][pascal-baseline].
+> It uses the stock NVIDIA driver; the firmware unlock below supports
+> RTX 20/30/40 only.
+
+[pascal-baseline]: https://github.com/BTobben/gpu-unlock/blob/pascal/gtx1070/tools/pascal/llama44/README.md
 
 ---
 
