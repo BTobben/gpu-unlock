@@ -1,47 +1,3 @@
-# Pascal GTX 1070 llama.cpp/CUDA baseline
-
-This fork adds a **software-only inference baseline for one GTX 1070** alongside
-the original RTX firmware-unlock project. The Pascal work runs with the stock
-NVIDIA driver and llama.cpp b13525. It does not unlock Pascal hardware or
-change the driver or firmware. The firmware unlock documented below supports
-RTX 20/30/40 series cards; **it does not support Pascal**.
-
-[Pascal baseline release](https://github.com/BTobben/gpu-unlock/releases/tag/pascal-gtx1070-baseline-v1.0.0) ·
-[Full results](tools/pascal/llama44/results/afsluiting.md) ·
-[Reproduce the tests](tools/pascal/llama44/results/reproduceren.md) ·
-[Pascal source and validation](tools/pascal/llama44/)
-
-## GTX 1070 results against stock llama.cpp
-
-The final phase 44 API run used Qwen3.5-4B Q4_0 on the same card and prompts
-as stock llama.cpp. Speeds are tokens/s. Generation starts at the second
-token; API speed includes time to the first token and stream completion.
-
-| Input | Stock generation | Phase 44 generation | Stock API | Phase 44 API |
-| --- | ---: | ---: | ---: | ---: |
-| 8K tokens | 46.40 | 54.24 | 34.72 | 49.10 |
-| 16K tokens | 43.66 | 50.72 | 31.01 | 45.20 |
-
-The 14 checked answers per profile and the separately checked FP32 scores
-matched the stock reference in this run. This does not establish exact output
-for arbitrary models or prompts, or a stable 50 tokens/s through the API.
-For Flint v1.1 UD-IQ2_XXS, three server restarts with a fixed CPU/GPU
-placement matched stock llama.cpp on all nine final answers at each of 8K,
-16K and 32K. The 32K runs also matched on 189 cache-building responses.
-Those Flint checks used **stock llama.cpp on both sides**; they validate
-placement reproducibility, not a phase 44 speedup or the quality of Flint's
-quantized weights. Flint at 64K with the same placement was not run because
-its projected GPU memory exceeded the available memory.
-
-The measured scope, model hashes, safety limits and reproduction steps are in
-the [Pascal results](tools/pascal/llama44/results/afsluiting.md) and
-[test instructions](tools/pascal/llama44/results/reproduceren.md). Model files
-and the llama.cpp runtime are separate from the release package.
-
----
-
-## Original RTX firmware unlock
-
 ![gpu-unlock: full-speed tensor cores for GeForce RTX](assets/banner.svg)
 
 ### Your GeForce runs AI at half speed. This fixes it.
@@ -51,6 +7,11 @@ and the llama.cpp runtime are separate from the release package.
 **Up to 2× FP16 / BF16 / TF32 tensor throughput** · **+25–55% LLM prefill** · **+25–50% fine-tuning** · **+30–55% image generation**
 
 [Supported GPUs](#supported-gpus) · [Benchmarks](#what-you-get) · [Install](#how-to-install) · [FAQ](#faq) · [Support](#support-me)
+
+> **Pascal / GTX 1070:** this fork also contains a
+> [separate llama.cpp/CUDA baseline](tools/pascal/llama44/README.md).
+> It uses the stock NVIDIA driver; the firmware unlock below supports
+> RTX 20/30/40 only.
 
 ---
 
@@ -127,9 +88,6 @@ users have filed, where you can find full benchmark details and post your own.
 ---
 
 ## How to install
-
-The commands in this section install the RTX firmware unlock. They do not
-enable the Pascal software baseline above.
 
 First run:
 

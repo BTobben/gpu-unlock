@@ -1,54 +1,81 @@
-# Fase 44 draaien en narekenen
+# Pascal-baseline reproduceren
 
-De release bevat de broncode, testfixtures en samengevatte meetgegevens.
-De lokale modellen, de modeluitvoer van de brede proef en gebouwde
-bibliotheken worden afzonderlijk bewaard.
+[Overzicht](../README.md) · [Meetresultaten](afsluiting.md)
 
-Gebruik de vastgelegde llama.cpp-versie b13525 en bouw de fase 44-bibliotheken
-met src/build-all.sh in een aparte bouwmap. Kopieer de map linux-x64 uit die
-bouwmap naast serve.sh. Zet PASCAL_DIR op de lokale runtime met de
-llama.cpp-binaire bestanden en CUDA-bibliotheken. De launcher controleert
-beide op checksums. De fase 44-kernels zijn gevalideerd voor één GTX 1070
-met Qwen3.5-4B Q4_0.
+De release bevat de broncode, testfixtures, modelcontrolesommen en
+samengevatte meetgegevens. GGUF-modellen en de llama.cpp-runtime worden apart
+bewaard. De Linux-binaries in het releasepakket kunnen worden gecontroleerd
+met `(cd linux-x64 && sha256sum -c SHA256SUMS)` vanuit de pakketmap.
 
-De API start via `bash serve.sh q4 p44` en bindt aan 127.0.0.1. Stel
-PASCAL_KEY_FILE in met een absoluut pad voor authenticatie. De eindproef
-draait via `bash meet.sh` en schrijft naar een eigen meetmap. De variabele
-PASCAL_CORPUS_FILE kan verwijzen naar de lokale kopie van het testcorpus.
-Dezelfde SHA-256-controle geldt voor de lokale kopie en de download.
+## Benodigdheden
 
-De aanvullende controles draaien via `bash validation/measure.sh bolt flint`.
-Stel daarvoor ook PASCAL_EXTRA_MODELS in op de map met de extra GGUF-bestanden.
-Elke run controleert de modelbestanden en GPU. De aanvullende tests draaien
-met een standaardserver en wijzigen de fase 44-API niet. Voor een korte
-compatibiliteitsproef ondersteunt de helper ook q9, q27, ministral en smol3.
-De uitgebreide eerdere metingen staan in grenstest.md en hertest.md.
+- Linux met één NVIDIA GeForce GTX 1070. Deze configuratie is daarop getest.
+- De vastgelegde llama.cpp-versie **b13525** en de bijbehorende CUDA-runtime.
+  Zet `PASCAL_DIR` op de absolute map van die runtime. De launcher controleert
+  de bestanden op SHA-256.
+- Het Qwen3.5-4B Q4_0-model uit `src/modern.json`. De launcher controleert
+  naam, omvang en SHA-256 en haalt het model op als het nog ontbreekt. Zet
+  `PASCAL_MODEL_DIR` als de modellen buiten de runtimemap staan.
+- Een lokaal bestand met een API-sleutel. Geef het absolute pad door met
+  `PASCAL_KEY_FILE`.
 
-Voer voor dezelfde Flint-plaatsingsproef vanuit `tools/pascal/llama44` uit:
+Bouw je de binaries zelf, gebruik dan `src/build-all.sh` in een aparte
+bouwmap en zet de resulterende map `linux-x64` naast `serve.sh`. De build en
+de releasebinaries worden op dezelfde manier door de launcher gecontroleerd.
+
+## Server en fase 44
+
+Voer de opdrachten uit vanuit `tools/pascal/llama44`, met de bovenstaande
+variabelen ingesteld:
+
+```sh
+bash serve.sh q4 stock   # standaard llama.cpp
+bash serve.sh q4 p44     # gevalideerd fase 44-profiel
+```
+
+Start de profielen na elkaar. De server bindt aan `127.0.0.1`; de poort is
+standaard 8080 en kan met `PASCAL_PORT` worden ingesteld. De runtime wordt
+vergrendeld zodat twee van deze servers hem niet tegelijk gebruiken.
+
+`bash meet.sh` voert de afsluitende vergelijking uit en schrijft naar een eigen
+meetmap. Voor een lokale kopie van het testcorpus kan `PASCAL_CORPUS_FILE`
+worden gezet. Ook daarvan wordt de SHA-256 gecontroleerd. De volledige
+methode en de uitkomsten staan in [afsluiting.md](afsluiting.md) en
+[fase44.json](fase44.json).
+
+## Flint met vaste plaatsing
+
+De extra Flint-controles draaien met de **standaard** llama.cpp-server. Ze
+wijzigen het fase 44-profiel niet. Zet `PASCAL_EXTRA_MODELS` op de map met het
+Flint-GGUF-bestand uit `validation/models.json`; de test controleert eerst de
+omvang en SHA-256. Start daarna de referentie en de drie vaste starts:
 
 ```sh
 bash validation/measure.sh --flint-placement native 32768 --fit-target 270
 bash validation/measure.sh --flint-placement pinned 32768
 ```
 
-Geef de vier volledige JSON-runs uit de door het script gemelde meetmappen
-aan `validation/verify_flint_placement.py --depth 32768`. Voor 8K en 16K
-wordt de overeenkomstige diepte gebruikt. De referentie gebruikt
-llama.cpp auto-fit, de drie andere runs starten ieder een nieuwe server met
-de vastgezette effectieve plaatsing. De controle weigert een gewijzigde
-tensor- of cacheplaatsing, andere tokenuitvoer en onveilige GPU-telemetrie.
-De 32K-fitwaarde 270 MiB was op de gemeten desktopbelasting nodig om
-dezelfde effectieve verdeling te krijgen; op een andere machine of bij
-ander vrij VRAM kan auto-fit een andere verdeling kiezen.
+Elke opdracht meldt haar eigen meetmap. Geef de vier volledige JSON-runs daaruit
+in volgorde aan `validation/verify_flint_placement.py --depth 32768`. De
+validator controleert de effectieve tensor- en cacheplaatsing, prompt,
+uitvoertokens, tekst, stopreden, cachegebruik en GPU-telemetrie. Voor 8K of
+16K kan de overeenkomstige diepte worden gebruikt.
 
-De 64K-geheugencontrole staat in
-[flint-placement-64k-feasibility.json](flint-placement-64k-feasibility.json).
-Dit is een berekening met `llama-fit-params --fit-print on`, geen uitgevoerde
-64K-vergelijking. De vaste 32K-plaatsing wordt daarvoor niet stilzwijgend
-aangepast.
+De 32K-fitwaarde van 270 MiB bracht standaard auto-fit op de gemeten machine
+naar dezelfde plaatsing als de vaste runs. Bij een andere hoeveelheid vrij
+VRAM kan auto-fit een andere verdeling kiezen; de validator wijst zo'n
+vergelijking af. De 64K-[geheugencontrole](flint-placement-64k-feasibility.json)
+is alleen een berekening met `llama-fit-params --fit-print on`. Er is geen
+64K-serverrun of uitvoervergelijking gedaan.
 
-Gebruik begrensde uitvoer en valideer structuur, inhoud en stopreden bij
-automatische verwerking. De voorbeeldcontrole in validation/output_checks.py
-is voor de synthetische testopdracht. Zij wijst ongeldige JSON en afgebroken
-uitvoer af. De overdracht krijgt alleen het openbare incidentrecord en de
-controle weigert een antwoord waarin de testcode toch voorkomt.
+## Uitvoer voor automatische verwerking
+
+Gebruik een uitvoerlimiet en controleer structuur, verplichte velden, inhoud
+en stopreden voordat een modelantwoord wordt doorgegeven. De voorbeeldcontrole
+in `validation/output_checks.py` is specifiek voor de synthetische
+incidentopdracht. Zij wijst ongeldige JSON en afgebroken uitvoer af. De
+openbare overdracht krijgt de uitgesloten toegangscode niet in de prompt;
+de controle weigert een antwoord waarin die toch voorkomt.
+
+De bredere modelmetingen en hun beperkingen staan in [grenstest.md](grenstest.md)
+en [hertest.md](hertest.md).

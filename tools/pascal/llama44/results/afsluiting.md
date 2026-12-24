@@ -1,5 +1,7 @@
 # Afsluiting fase 44 op de GTX 1070
 
+[Overzicht](../README.md) · [Testopzet](reproduceren.md)
+
 De afsluitende API-meting op Qwen3.5-4B Q4_0 gebruikte de CUDA-server van
 llama.cpp b13525. Pure generatie wordt gemeten vanaf het tweede token.
 De volledige API-tijd omvat ook de wachttijd en het sluiten van de stream.
