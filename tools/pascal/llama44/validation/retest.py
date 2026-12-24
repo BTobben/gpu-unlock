@@ -12,6 +12,7 @@ D=Path(os.environ['PASCAL_RESULT_DIR'])
 D.mkdir(exist_ok=True)
 sys.path.insert(0,str(f/'src'))
 from cache_regression import verify_cache
+import flint_placement
 from output_checks import ARCHIVE_SCHEMA, archive_record, incident_handoff
 from measure import free,read,mode,counters,gpu,h as device,Util
 class Process(ct.Structure):
@@ -23,9 +24,9 @@ def resident(pid):
 def host():
     data={s.split(':')[0]:int(s.split()[1])//1024 for s in Path('/proc/meminfo').read_text().splitlines() if s.startswith(('MemAvailable:','SwapFree:'))}
     return data['MemAvailable'],data['SwapFree']
-def idle(limit=65):
+def idle(limit=65,min_free=6100):
     end=time.monotonic()+240
-    while read('Temperature',0)>limit or free()<6100:
+    while read('Temperature',0)>limit or free()<min_free:
         if time.monotonic()>end:raise RuntimeError('GPU busy')
         time.sleep(1)
 def model(key):
@@ -36,19 +37,25 @@ def model(key):
         assert path.stat().st_size==part['size']
         with path.open('rb') as fp:assert hashlib.file_digest(fp,'sha256').hexdigest()==part['sha256']
     return folder/v['name']
-def run(path,key,depths,margin=640,ngl='auto',label=''):
+def run(path,key,depths,margin=640,ngl='auto',label='',tensor_overrides=None):
     name=key+label
     final=D/(name+'.json')
     if final.exists():
         old=json.loads(final.read_bytes())
         assert old['error'] is None and old['ctx']==16896
         return
-    idle()
+    placement_probe = label.startswith('-placement-')
+    idle(min_free=6500 if tensor_overrides else 6100)
     token=secrets.token_urlsafe(27)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    ctx=16896
+    ctx=flint_placement.CONTEXT if placement_probe else 16896
     args=[str(b/'llama-server'),'--offline','-m',str(path),'--host','127.0.0.1','--port',str(port),'--alias',key,'--no-ui','--cors-origins','localhost','--no-context-shift','-np','1','-c',str(ctx),'-ngl',str(ngl),'-b','256','-ub','128','-t','8','-fa','on','-ctk','f16','-ctv','f16','--cache-ram','0','--ctx-checkpoints','3','--fit','on' if ngl=='auto' else 'off','--fit-target',str(margin),'--temp','0','--seed','61','--no-warmup','--reasoning','off','--log-verbosity','4']
+    if tensor_overrides is not None:
+        args.extend(('-ot', tensor_overrides))
+    if placement_probe:
+        # Keep the effective per-tensor overrides for comparison after this run.
+        args.extend(('--verbose',))
     print(time.ctime(),name,depths,free(),host(),flush=True)
     env=dict(os.environ)
     for k in list(env):
@@ -126,6 +133,11 @@ def run(path,key,depths,margin=640,ngl='auto',label=''):
             time.sleep(.25)
         else:raise RuntimeError('startup')
         state='setup'
+        if tensor_overrides is not None:
+            load = log.read_text(errors='replace').rsplit("load_tensors: loading model tensors",1)[-1]
+            sizes = re.findall(r"CUDA0 model buffer size =\s*(\d+\.\d+) MiB", load)
+            if not sizes or sizes[-1] != flint_placement.MODEL_BUFFER_MIB:
+                raise RuntimeError("fixed Flint model buffer differs from the native reference")
         depth = depths[0]
         block = 512 if key in ('flint','q9','q27') else 1024
         corpus = Path('corpus/prefix.conllu').read_text()
@@ -166,6 +178,13 @@ def run(path,key,depths,margin=640,ngl='auto',label=''):
             return
         prime(writing)
         first = infer(depth,'write-a',writing,48)
+        if placement_probe:
+            for kind, question, limit in (
+                ('write-en', 'Write a 500-word article in English about how a tree survives its first winter. Give concrete examples.', 48),
+                ('lookup', 'Welke viercijferige toegangscode hoort bij archiefmap Zilverbeek? Antwoord met alleen de vier cijfers.', 128),
+            ):
+                infer(depth, kind, make_prompt(question, body), limit)
+            return
         schema_ids = make_prompt('Geef alleen een JSON-object met toegangscode en eigenaar van Zilverbeek, met sleutels code en eigenaar.',archive)
         formatted = infer(depth,'json-schema',schema_ids,128,schema=ARCHIVE_SCHEMA)
         try:
@@ -220,12 +239,52 @@ def run(path,key,depths,margin=640,ngl='auto',label=''):
             print(f"{key}: identical repeats at {depths[0]} tokens, "
                   f"release placement match={report['placement_matches_release']}, "
                   f"release token match={report['tokens_match_release']}", flush=True)
+    if placement_probe:
+        # The final load follows the planner's no-allocation trials.
+        actual_load = msg.rsplit("load_tensors: loading model tensors", 1)[-1]
+        info['tensor_buffers'] = re.findall(
+            r'tensor (\S+) \(\d+ MiB \S+\) buffer type overridden to (\S+)', actual_load)
+        info['context_layers'] = re.findall(r'layer +(\d+): dev = (\S+)', actual_load)
+        info['fixed_placement'] = tensor_overrides is not None
+        if not info['error'] and (not info['tensor_buffers'] or not info['context_layers']):
+            failure = "missing tensor or context-layer placement evidence"
+            info['error'] = failure
     output=final if not info['error'] else D/(name+'.failed.json')
     output.write_text(json.dumps(info,ensure_ascii=False)+'\n')
     print(time.ctime(),name,'complete',info['error'],max(s[2] for s in samples),min(s[3] for s in samples),max(s[4] for s in samples),flush=True)
     if fault:raise RuntimeError(str(fault))
     if failure is not None:raise RuntimeError(failure)
+def placement_trials(mode):
+    # A new subprocess (and a new server context) is used for every trial.
+    # Hash the unmodified model once while holding the runtime lock.
+    if mode not in ('native', 'pinned'):
+        raise SystemExit('Usage: measure.sh --flint-placement native|pinned')
+    with (r/'.server.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = model('flint')
+        st = path.stat()
+        fixed = mode == 'pinned'
+        # The reference still uses native auto-fit. Aim at the allocation
+        # window observed by the native planner instead of assuming desktop
+        # VRAM usage is constant. The verifier checks the actual placement.
+        idle()
+        margin = 720 if fixed else max(
+            500, free() - flint_placement.PLANNER_NVML_GAP_MIB - flint_placement.NATIVE_FIT_CENTER_MIB)
+        for index in range(1, 4 if fixed else 2):
+            cur = path.stat()
+            assert (cur.st_ino, cur.st_size, cur.st_mtime_ns) == (st.st_ino, st.st_size, st.st_mtime_ns)
+            run(path, 'flint', (flint_placement.DEPTH,), margin=margin,
+                ngl=flint_placement.GPU_LAYERS if fixed else 'auto',
+                label=f'-placement-{mode}-{index}',
+                tensor_overrides=flint_placement.CPU_OVERRIDES if fixed else None)
+
+
 if __name__=='__main__':
+    if sys.argv[1:2] == ['--flint-placement']:
+        if len(sys.argv) != 3:
+            raise SystemExit('Usage: measure.sh --flint-placement native|pinned')
+        placement_trials(sys.argv[2])
+        sys.exit(0)
     supported = {"bolt":16384,"flint":8192,"q4":8192,"q9":512,"q27":512,"ministral":512,"smol3":512}
     regression = sys.argv[1:2] == ['--cache-regression']
     keys = sys.argv[2:] if regression else sys.argv[1:]

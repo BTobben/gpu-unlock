@@ -1,0 +1,134 @@
+[
+  {
+    "trial": "flint-placement-native-1",
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "a96f35f80da9b02e5d7889e173d406ee1ce0ba52f0e54d771dd593293274e89e",
+    "native_fit_target_mib": 691,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 63,
+    "minimum_free_mib": 712,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "8c15c6ef20d84574838b754284dedd2880989cbbe6471c230e72f29c3da71b13",
+        "output_tokens_sha256": "3a7bfd48b82f87e9b8eeebbc5ff6843e523d143abe42c8ca517cf9f01ebeff36",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 5.100874127031518
+      },
+      "write-en": {
+        "prompt_sha256": "8236c2a1f4165115ace0bfc9c2b9d758ec1b3431c8b3dba57c7a5d1faf73423e",
+        "output_tokens_sha256": "c7d17340926b19db59c37638b6201b66c07c585fadf07ded4618184b100b5b5b",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 5.747652145243903
+      },
+      "lookup": {
+        "prompt_sha256": "9b7371b8afec096d6be1cf0f94748b2e7fb54305f80f4c9a265877ed27f97bb0",
+        "output_tokens_sha256": "74dd139019be8ca4d998f381632356ae7c06b4c69df6bbf391f147283710a922",
+        "stop": "eos",
+        "n": 92,
+        "decode_tokens_per_s": 13.050902247594832
+      }
+    }
+  },
+  {
+    "trial": "flint-placement-pinned-1",
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "a96f35f80da9b02e5d7889e173d406ee1ce0ba52f0e54d771dd593293274e89e",
+    "native_fit_target_mib": null,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 64,
+    "minimum_free_mib": 710,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "8c15c6ef20d84574838b754284dedd2880989cbbe6471c230e72f29c3da71b13",
+        "output_tokens_sha256": "3a7bfd48b82f87e9b8eeebbc5ff6843e523d143abe42c8ca517cf9f01ebeff36",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 8.16169463175823
+      },
+      "write-en": {
+        "prompt_sha256": "8236c2a1f4165115ace0bfc9c2b9d758ec1b3431c8b3dba57c7a5d1faf73423e",
+        "output_tokens_sha256": "c7d17340926b19db59c37638b6201b66c07c585fadf07ded4618184b100b5b5b",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 12.593618143813226
+      },
+      "lookup": {
+        "prompt_sha256": "9b7371b8afec096d6be1cf0f94748b2e7fb54305f80f4c9a265877ed27f97bb0",
+        "output_tokens_sha256": "74dd139019be8ca4d998f381632356ae7c06b4c69df6bbf391f147283710a922",
+        "stop": "eos",
+        "n": 92,
+        "decode_tokens_per_s": 15.902098989692469
+      }
+    }
+  },
+  {
+    "trial": "flint-placement-pinned-2",
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "a96f35f80da9b02e5d7889e173d406ee1ce0ba52f0e54d771dd593293274e89e",
+    "native_fit_target_mib": null,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 64,
+    "minimum_free_mib": 679,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "8c15c6ef20d84574838b754284dedd2880989cbbe6471c230e72f29c3da71b13",
+        "output_tokens_sha256": "3a7bfd48b82f87e9b8eeebbc5ff6843e523d143abe42c8ca517cf9f01ebeff36",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 9.4002068045497
+      },
+      "write-en": {
+        "prompt_sha256": "8236c2a1f4165115ace0bfc9c2b9d758ec1b3431c8b3dba57c7a5d1faf73423e",
+        "output_tokens_sha256": "c7d17340926b19db59c37638b6201b66c07c585fadf07ded4618184b100b5b5b",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 11.740325971399567
+      },
+      "lookup": {
+        "prompt_sha256": "9b7371b8afec096d6be1cf0f94748b2e7fb54305f80f4c9a265877ed27f97bb0",
+        "output_tokens_sha256": "74dd139019be8ca4d998f381632356ae7c06b4c69df6bbf391f147283710a922",
+        "stop": "eos",
+        "n": 92,
+        "decode_tokens_per_s": 15.734400552191007
+      }
+    }
+  },
+  {
+    "trial": "flint-placement-pinned-3",
+    "model_buffer_mib": "5466.19",
+    "placement_sha256": "a96f35f80da9b02e5d7889e173d406ee1ce0ba52f0e54d771dd593293274e89e",
+    "native_fit_target_mib": null,
+    "overridden_tensors": 83,
+    "context_layer_entries": 49,
+    "peak_c": 64,
+    "minimum_free_mib": 694,
+    "probes": {
+      "write-a": {
+        "prompt_sha256": "8c15c6ef20d84574838b754284dedd2880989cbbe6471c230e72f29c3da71b13",
+        "output_tokens_sha256": "3a7bfd48b82f87e9b8eeebbc5ff6843e523d143abe42c8ca517cf9f01ebeff36",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 7.9970285083857355
+      },
+      "write-en": {
+        "prompt_sha256": "8236c2a1f4165115ace0bfc9c2b9d758ec1b3431c8b3dba57c7a5d1faf73423e",
+        "output_tokens_sha256": "c7d17340926b19db59c37638b6201b66c07c585fadf07ded4618184b100b5b5b",
+        "stop": "limit",
+        "n": 48,
+        "decode_tokens_per_s": 13.482358334119805
+      },
+      "lookup": {
+        "prompt_sha256": "9b7371b8afec096d6be1cf0f94748b2e7fb54305f80f4c9a265877ed27f97bb0",
+        "output_tokens_sha256": "74dd139019be8ca4d998f381632356ae7c06b4c69df6bbf391f147283710a922",
+        "stop": "eos",
+        "n": 92,
+        "decode_tokens_per_s": 15.620772950176944
+      }
+    }
+  }
+]
