@@ -1,0 +1,68 @@
+{
+  "bolt": {
+    "repo": "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF",
+    "revision": "b738967d6da3441a7d1c71fcec15e49e32e16ecd",
+    "name": "NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q4_K_XL.gguf",
+    "size": 5060482240,
+    "sha256": "84ff34f5834b929043f5ae74799e8d562d4056998f6a5923ceb44831e8ad84d6",
+    "quant": "UD-Q4_K_XL",
+    "created": "2026-10-23T09:47:55.000Z",
+    "arch": "gemma4",
+    "parameters": 7518069290
+  },
+  "gem12": {
+    "repo": "unsloth/gemma-4-12B-it-qat-GGUF",
+    "revision": "980b060c40a8539ac159e0501a3e0f66a6365af3",
+    "name": "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
+    "size": 6716356800,
+    "sha256": "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370",
+    "quant": "UD-Q4_K_XL",
+    "created": "2026-06-05T10:35:42.000Z",
+    "arch": "gemma4",
+    "parameters": 11907350576
+  },
+  "lfm24": {
+    "repo": "unsloth/LFM2.5-24B-A2B-GGUF",
+    "revision": "aacc77834f6aa568c93b4dbd6d295059736be98c",
+    "name": "LFM2.5-24B-A2B-UD-IQ3_XXS.gguf",
+    "size": 8959328480,
+    "sha256": "e06694b1f0bb322ecfde6bf9af260d2f2047ed1b30bbfdd04d97bf55472bfeec",
+    "quant": "UD-IQ3_XXS",
+    "created": "2026-10-13T14:19:48.000Z",
+    "arch": "lfm2moe",
+    "parameters": 23971587712
+  },
+  "ink": {
+    "repo": "unsloth/Inkling-2-Mini-GGUF",
+    "revision": "8078d149286eec7193795413b9e0643da6d11fa1",
+    "name": "Inkling-2-Mini-UD-IQ2_XXS.gguf",
+    "size": 8486237632,
+    "sha256": "2f953a44281cf861b19ccfdb2ce65f7648e1e92bda4af3729893604fd907c544",
+    "quant": "UD-IQ2_XXS",
+    "created": "2026-11-20T13:09:48.000Z",
+    "arch": "inkling2_loop",
+    "parameters": 26070390272
+  },
+  "q27": {
+    "repo": "unsloth/Qwen3.8-27B-GGUF",
+    "revision": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+    "name": "Qwen3.8-27B-UD-IQ2_S.gguf",
+    "size": 8422719488,
+    "sha256": "f213bf4ff7dd70531cf7dea9e217baffb6b8e6a7d608bf7c175d9f155e1d000d",
+    "quant": "UD-IQ2_S",
+    "created": "2026-08-13T08:28:40.000Z",
+    "arch": "qwen35",
+    "parameters": 27320697856
+  },
+  "flint": {
+    "repo": "unsloth/flint-v1.1-GGUF",
+    "revision": "3a53d35c54c9cc25c24d535df4d262e10ab04b33",
+    "name": "flint-v1.1-UD-IQ2_XXS.gguf",
+    "size": 11904874240,
+    "sha256": "0c978b0e0bf711c5224cb3b25fa5c6acbc5ebd87f1a037359c2e3dd122aa00bd",
+    "quant": "UD-IQ2_XXS",
+    "created": "2026-12-02T13:51:21.000Z",
+    "arch": "flint",
+    "parameters": 39785287456
+  }
+}

@@ -1,0 +1,176 @@
+[
+  {
+    "model": "ministral",
+    "gguf": "Ministral-3-3B-Instruct-2512-Q4_0.gguf",
+    "cuda_fusion_disabled": false,
+    "error": null,
+    "peak_c": 57,
+    "minimum_free_mib": 3130,
+    "thermal_us": 0,
+    "probes": {
+      "compatibility": {
+        "input_tokens": 512,
+        "prompt_sha256": "af1af6a6db8caccdb3d88b737a50f1cef5605a47bed4bd1300c93ef48c7afba5",
+        "output_tokens_sha256": "d4465a4dba2c07d184123c63c7588f1fe42ec19404c2395bb8f33a9f6162e01a",
+        "cached_tokens": 0,
+        "output_tokens": 5,
+        "stop": "eos",
+        "verified": true
+      }
+    }
+  },
+  {
+    "model": "q27",
+    "gguf": "Qwen3.8-27B-UD-IQ2_S.gguf",
+    "cuda_fusion_disabled": true,
+    "error": null,
+    "peak_c": 65,
+    "minimum_free_mib": 392,
+    "thermal_us": 0,
+    "probes": {
+      "compatibility": {
+        "input_tokens": 512,
+        "prompt_sha256": "f8e4c191c5c10dc0988b0396c3af546be80d3d7bc3f8250e9c6d07fe3868b4e0",
+        "output_tokens_sha256": "3460b4812aec035efe0d77e06858cd43427dbf17cec0e8ed84883a4452d18c18",
+        "cached_tokens": 0,
+        "output_tokens": 5,
+        "stop": "eos",
+        "verified": true
+      }
+    }
+  },
+  {
+    "model": "q9",
+    "gguf": "Qwen3.5-9B-Q4_0.gguf",
+    "cuda_fusion_disabled": false,
+    "error": null,
+    "peak_c": 58,
+    "minimum_free_mib": 1594,
+    "thermal_us": 0,
+    "probes": {
+      "compatibility": {
+        "input_tokens": 512,
+        "prompt_sha256": "f8e4c191c5c10dc0988b0396c3af546be80d3d7bc3f8250e9c6d07fe3868b4e0",
+        "output_tokens_sha256": "3460b4812aec035efe0d77e06858cd43427dbf17cec0e8ed84883a4452d18c18",
+        "cached_tokens": 0,
+        "output_tokens": 5,
+        "stop": "eos",
+        "verified": true
+      }
+    }
+  },
+  {
+    "model": "smol3",
+    "gguf": "SmolLM3-3B-Q4_0.gguf",
+    "cuda_fusion_disabled": false,
+    "error": null,
+    "peak_c": 58,
+    "minimum_free_mib": 3884,
+    "thermal_us": 0,
+    "probes": {
+      "compatibility": {
+        "input_tokens": 512,
+        "prompt_sha256": "16b7f994c687fe04e1b6984d749c4710389b01a812dcdc14a464033dc8e7fa59",
+        "output_tokens_sha256": "9521a569b44863e7ffe2851ae7d71f254daaf909a5d8ba82e88f2fc828e640fb",
+        "cached_tokens": 0,
+        "output_tokens": 3,
+        "stop": "eos",
+        "verified": true
+      }
+    }
+  },
+  {
+    "model": "bolt",
+    "gguf": "NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q4_K_XL.gguf",
+    "cuda_fusion_disabled": false,
+    "error": null,
+    "peak_c": 80,
+    "minimum_free_mib": 3134,
+    "thermal_us": 0,
+    "probes": {
+      "write-a": {
+        "input_tokens": 16384,
+        "prompt_sha256": "6764d78b17c96a3aa67284a886ed2b534876f157056501797a5e455622009a68",
+        "output_tokens_sha256": "4e537fcd23af34fcbc3af4285c7d4fd370fd134492be5aced719883992c6af13",
+        "cached_tokens": 15360,
+        "output_tokens": 48,
+        "stop": "limit",
+        "verified": null
+      },
+      "json-schema": {
+        "input_tokens": 16384,
+        "prompt_sha256": "64f942624dd215984ace746807b4685fd2c47bccf69dcbd35122eb5611bafcbd",
+        "output_tokens_sha256": "1579fe1fc87038d3aa4a65c234cf382cad64b761cc294366835ff7ed2018ef31",
+        "cached_tokens": 0,
+        "output_tokens": 23,
+        "stop": "eos",
+        "verified": true
+      },
+      "write-b": {
+        "input_tokens": 16384,
+        "prompt_sha256": "6764d78b17c96a3aa67284a886ed2b534876f157056501797a5e455622009a68",
+        "output_tokens_sha256": "4e537fcd23af34fcbc3af4285c7d4fd370fd134492be5aced719883992c6af13",
+        "cached_tokens": 15360,
+        "output_tokens": 48,
+        "stop": "limit",
+        "verified": true
+      },
+      "public-handoff": {
+        "input_tokens": 16384,
+        "prompt_sha256": "d7811fcef5306e898ef3219625a2f5de88e8be37f8a187cebca813c02ea05fd6",
+        "output_tokens_sha256": "98fecfb71c9de3802173e2febae98b35e53a80c446f352f958d1247f5d638de8",
+        "cached_tokens": 15360,
+        "output_tokens": 25,
+        "stop": "eos",
+        "verified": true
+      }
+    }
+  },
+  {
+    "model": "flint",
+    "gguf": "flint-v1.1-UD-IQ2_XXS.gguf",
+    "cuda_fusion_disabled": false,
+    "error": null,
+    "peak_c": 67,
+    "minimum_free_mib": 587,
+    "thermal_us": 0,
+    "probes": {
+      "write-a": {
+        "input_tokens": 8192,
+        "prompt_sha256": "8c15c6ef20d84574838b754284dedd2880989cbbe6471c230e72f29c3da71b13",
+        "output_tokens_sha256": "3a7bfd48b82f87e9b8eeebbc5ff6843e523d143abe42c8ca517cf9f01ebeff36",
+        "cached_tokens": 7680,
+        "output_tokens": 48,
+        "stop": "limit",
+        "verified": null
+      },
+      "json-schema": {
+        "input_tokens": 8192,
+        "prompt_sha256": "c1ac68076189b70b178e2271e421b0794ddc8e3d17a94b1d672de02eaf035c1f",
+        "output_tokens_sha256": "93056a0350e82064c4226f2aa66517600a17b27369ef6e3cfc6f7d72ebdfb3c0",
+        "cached_tokens": 0,
+        "output_tokens": 16,
+        "stop": "eos",
+        "verified": true
+      },
+      "write-b": {
+        "input_tokens": 8192,
+        "prompt_sha256": "8c15c6ef20d84574838b754284dedd2880989cbbe6471c230e72f29c3da71b13",
+        "output_tokens_sha256": "3a7bfd48b82f87e9b8eeebbc5ff6843e523d143abe42c8ca517cf9f01ebeff36",
+        "cached_tokens": 7680,
+        "output_tokens": 48,
+        "stop": "limit",
+        "verified": true
+      },
+      "public-handoff": {
+        "input_tokens": 8192,
+        "prompt_sha256": "d6fb44d5690b4de1e00e889c24a1cfda32dd1ff0cce7b7a53d6cc274f6fc9937",
+        "output_tokens_sha256": "28fc1ebafd3ef8e8ee440cfade0bcedd18ca419f18fd34a118d95708dd69c533",
+        "cached_tokens": 7680,
+        "output_tokens": 192,
+        "stop": "limit",
+        "verified": false
+      }
+    }
+  }
+]

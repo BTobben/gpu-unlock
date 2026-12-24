@@ -1,0 +1,160 @@
+GTX 1070 • aanvullende grensproef van 23 december 2026
+
+Doel en afbakening
+
+Eén machine met GeForce GTX 1070 (8.192 MiB), Xeon E5-2650 v2, circa
+16 GiB systeemgeheugen, NVIDIA 580.142 en llama.cpp b13525 met CUDA.
+De kaart stuurt ook het bureaublad aan. Er zijn geen kloksnelheden,
+vermogenslimieten, ventilatorinstellingen of stuurprogramma's gewijzigd.
+Het vermogensplafond stond op 151 W. De proeven draaiden om de beurt.
+Downloads naar disk1 en bestandscontroles konden gelijktijdig lopen.
+Wisselende achtergrondbelasting, bestandscache en eerder gebruik van
+swap beïnvloeden vooral laden en hybride verwerking. De volgorde
+is geen gerandomiseerde prestatietest. Kleine verschillen binnen één
+ronde zijn onvoldoende reden om een andere configuratie uit te rollen.
+
+Herhaling van fase 44
+
+De vaste Qwen3.5-4B Q4_0 uit de eerdere test is met dezelfde instellingen
+opnieuw gemeten in de volgorde fase 43, fase 44, fase 41, standaard.
+Eén slot, 17.408 contextplaatsen, F16 voor K en V, Flash Attention, 33/33
+GPU-lagen en batch en microbatch van 128. De machinegegevens staan in
+baseline/driver. De streaming-API geeft per diepte vier warme antwoorden
+van 32 of 64 tokens. De tijd tot het eerste token en het sluiten van de
+stream tellen mee voor de API. Opbouw van de lange prefix en laden van
+het model vallen erbuiten. De snelheidsproef en de extra scorecontroles
+zijn apart uitgevoerd. De 14 antwoorden per profiel omvatten acht
+tijdmetingen en zes controles met referentiescores. verifybase.py
+vergelijkt de hashes van de FP32-scores, de referentiebestanden, de
+API-controles met een tijdelijke sleutel en de vastgelegde tussenlagen.
+De aparte vergelijking van verificatie met twee of vier tokens gebruikt
+vooraf bekende kandidaten, 48 posities met elk 248.320 scores per diepte
+en instelling. Deze snelheid is geen maat voor vrij gegenereerde tekst.
+De originele test en de uitleg staan in het naastgelegen fase44-pakket.
+
+Brede proef met standaard llama.cpp
+
+Elk GGUF-bestand is voor gebruik op grootte en SHA-256 gecontroleerd.
+modern.json beschrijft de bestaande modellen. extra.json specificeert de
+zes toegevoegde bestanden op /mnt/disk1/Pascal-GGUF. De JSON-velden
+created geven data van de betreffende modelrepository. Het gaat om
+GGUF-varianten met vastgelegde revisies. Bij multimodale modellen is
+uitsluitend het tekstdeel getest. De bestanden met twee of drie bits
+maken grotere modellen uitvoerbaar, maar kunnen een ander antwoord
+geven dan minder sterk gequantiseerde gewichten. Er is geen vergelijking
+met de oorspronkelijke BF16- of FP16-gewichten gemaakt. De bitvergelijking
+van fase 44 geldt alleen voor de genoemde 4B Q4_0-proef.
+
+Een lokale server met tijdelijke sleutel, één slot, acht CPU-threads,
+batch 256, microbatch 128, K en V in F16, Flash Attention aan, temperatuur
+nul en seed 61. Geen contextverschuiving. Automatische plaatsing met
+640 MiB beoogde marge. Een server krijgt de hoogste gemeten diepte plus
+512 contextplaatsen. Voor 512, 8.192 en 16.384 is dat 16.896 plaatsen.
+Het maximum van het servergeheugen geldt voor de héle run. Bij de lange
+proef van 4B delen 32K en 64K dus dezelfde reservering. De teller voor
+GPU-lagen beschrijft niet alle afzonderlijke gewichten. Met gedeeltelijk
+op de CPU geladen experts is er hybride verwerking, ook als de teller
+bijvoorbeeld 41/41 aangeeft. De aantallen komen uit de laadmeldingen
+in placement en de instellingen van de server in models.
+
+Een corpus van Nederlandse zinnen uit UD Dutch LassySmall r2.17 vormt
+de achtergrond. De herkomst en SHA-256 staan in fase44/src/prefix.sh.
+Het modelspecifieke chatsjabloon en de tokenizer leveren exact het
+gevraagde aantal invoertokens inclusief vraag. De invoer is dus niet
+bij elk model letterlijk identiek. Na 184 achtergrondtokens staat de
+code 6714. Eerst volgt de zoekvraag met maximaal 16 uitvoertokens.
+Daarna volgen een Nederlands artikel, een Engels artikel en de herhaling
+van de eerste schrijfopdracht, steeds maximaal 48 tokens. Alleen het
+begin van elk artikel is gemeten. Bij redeneermodellen kunnen alle tokens
+in dit venster aan voorbereiding opgaan. De aanvullende zoekvragen met
+maximaal 320 tokens staan afzonderlijk in de tabel. Een gelijke herhaling
+toont reproduceerbaarheid van die specifieke tekst, geen algemene
+juistheid. Eén code en twee schrijfprompts vormen geen kwaliteitsscore.
+
+De ruwe meetrecords met tijd, tokens en geheugen staan onder models.
+Voor generatie is de som van predicted_n min één per schrijfverzoek
+gedeeld door de som van predicted_ms in seconden. De API-snelheid hier
+gebruikt de som van alle voorspelde tokens gedeeld door de opgetelde
+kloktijd van de drie lokale /completion-verzoeken zonder streaming.
+De server hergebruikt het gemeenschappelijke deel van de invoer. Opstart,
+vooraf vullen, afkoelpauzes en zoekvragen vallen buiten die tijden.
+De werkelijke aantallen verwerkte invoertokens staan per verzoek in
+timings.prompt_n, het hergebruik staat in timings.cache_n. Dit is een
+andere belasting dan de OpenAI-compatibele proef van fase 44. De eerste
+meting na een koude start kan aanzienlijk meer tijd kosten.
+
+Bewaking en onderbrekingen
+
+Een bewaker bemonstert tijdens de brede proef circa elke 350 ms de
+temperatuur, het geheugen, gebruik, frequentie, vermogen, RAM, swap
+en ventilator. Hij stopt de server bij 81 °C, minder dan 170 MiB vrij
+videogeheugen, acht opeenvolgende metingen onder 420 MiB beschikbaar RAM,
+minder dan 900 MiB vrije swap of na 1.200 seconden. Vrije VRAM omvat
+het effect van alle andere programma's. De drie tellers in counters
+zijn de toenames in microseconden voor respectievelijk softwarematige
+vermogensbegrenzing, thermische hardwarevertraging en hardwarematige
+vermogensremming. Een bewakingsstop is op zichzelf geen throttling.
+
+De eerste 9B-run bereikte 81 °C tijdens de verwerking van de 16K-vraag.
+De afgebroken meting blijft als q9.failed.json apart bewaard. LFM3,
+Gemma 4 12B en deze eerste 9B-run gebruikten de doorlopende invoer uit
+continuous.py. De andere runs gebruiken broad.py met voorbereidende
+blokken van 1.024 tokens, of 512 bij de vijf grootste modellen.
+De temperatuur mag vóór een volgend blok maximaal 67 °C bedragen,
+voor een vraag 68 °C. De voorbereidende blokken leveren elk één token
+en tellen niet mee bij het bepalen van de snelheid. De onderbroken
+eerste laadpoging van Bolt leverde geen meting op. Alleen volledige
+runs worden gebruikt voor de hoofdvergelijking.
+
+Controle en herhaling
+
+Voer bash controle.sh uit in deze map voor offline verificatie naast de
+originele map fase44. Voor een elders uitgepakt pakket kan F expliciet
+naar de lokale fase44-map wijzen. De originele controlesommen worden
+nagekeken en beide tabellen worden in geheugen opnieuw berekend.
+Het pakket bevat eigen metingen en scripts. De GPU-bibliotheken en
+modelbestanden blijven in hun bestaande mappen op deze machine.
+
+Voor nieuwe GPU-metingen in de oorspronkelijke projectindeling maakt
+bash opnieuw.sh q4 een aparte meetmap onder work. Meer sleutels mogen
+volgen. Zonder argumenten draait het script eerst de profielproef en dan
+de standaardmodellen plus lange context. De huidige proef gebruikt de
+veiligere blokverwerking voor nieuwe herhalingen. Een nieuwe meting wist
+geen bestaande resultaten. De helper verwacht vertrouwde, al aanwezige
+lokale modellen, corpus, fase44 en de runtime van fase 10. De afzonderlijke
+downloadhelper fetch.py is bij herhaling op deze machine niet nodig.
+
+Bijzonderheden per model
+
+Qwen3.8-27B liep met de standaardinstelling bij het laden van de server
+tegen een CUDA-limiet voor één kernel aan. De stack noemt de gefuseerde
+RMSNorm. Zie placement/q27-error.txt. De nieuwe poging met dezelfde GGUF
+gebruikte uitsluitend in dit serverproces GGML_CUDA_DISABLE_FUSION=1.
+Deze door llama.cpp ondersteunde optie schakelt CUDA-fusie breder uit.
+De nieuwe poging staat onder q27-los. Dit is geen snelheidsvergelijking
+met de mislukte standaardrun en geen bewijs van numerieke gelijkheid.
+
+Voor de extra proef bolt-cache zijn uitsluitend de 16.384 invoertokens
+opgebouwd. De voorafgaande opdracht wisselt tussen de zoekvraag en de
+Engelse schrijfopdracht. Telkens volgt dezelfde Nederlandse schrijfopdracht.
+De zes antwoorden worden op token-ID vergeleken. De langere zoekproeven
+onder de namen die eindigen op -ruim zijn nieuwe sessies met dezelfde
+vraag en exact dezelfde invoertokens op de betrokken diepte. Alleen de
+waarneembare uitkomst van de zoekvraag telt mee in de extra tabel.
+
+Veiligheidsproeven.txt bevat de uitslag van de originele offline tests op
+het naastgelegen fase44-pakket. De foutinjecties gebeurden op kopieën.
+De aanvullende audit.py controleert de volledigheid van dit meetpakket.
+
+Bij Ministral 3 paste met het ingebouwde standaardbericht de zoekcode
+niet volledig in de invoer van 512 tokens. De voorcontrole brak daarom
+af vóór het eerste verzoek. Het lege meetrecord staat in afgebroken.
+De voltooide proef gebruikt op alle diepten één expliciet systeembericht
+met de tekst “You are a helpful assistant.”. De afhandeling van een
+mislukte voorcontrole bewaart voortaan ook de naam van een fout zonder
+fouttekst. De rapportage weigert een leeg meetrecord.
+
+De lange wachtrij van standaardmodellen werd tussen twee modellen
+onderbroken. De resterende tests zijn met dezelfde instellingen hervat.
+Voor 9B werd na de temperatuurstop een nieuwe volledige sessie gestart.
+De GPU kreeg geen extra vermogen en geen aangepaste temperatuurgrens.

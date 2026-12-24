@@ -1,0 +1,2 @@
+1.42.660.893 E CUDA error: too many resources requested for launch
+#7  ggml_cuda_op_rms_norm_fused(ggml_backend_cuda_context&, ggml_tensor*, ggml_tensor*)

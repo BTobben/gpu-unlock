@@ -1,0 +1,37 @@
+GTX 1070   |   Qwen3.5-4B Q4_0   |   Eén afsluitende meetronde
+
+Pure generatie telt vanaf het tweede token. API omvat ook de wachttijd
+tot het eerste token. Beide snelheden zijn gewogen in tokens per seconde.
+Het bereik geeft het traagste en snelste van vier antwoorden weer.
+
+8192 invoertokens
+Profiel      Generatie       Bereik       ≥60     API    Server MiB
+llama.cpp      46,40    45,07–46,95     0/4   34,72       3176
+Fase 41        54,43    53,33–54,93     0/4   49,36       3382
+Fase 43        54,21    53,70–54,63     0/4   49,22       3880
+Fase 44        54,24    52,83–54,93     0/4   49,10       3382
+Verschil fase 44 in pure generatie tegenover llama.cpp 16,88%, Fase 41 -0,35%, Fase 43 0,05%.
+
+16384 invoertokens
+Profiel      Generatie       Bereik       ≥60     API    Server MiB
+llama.cpp      43,66    42,36–44,21     0/4   31,01       3176
+Fase 41        49,48    48,84–50,46     0/4   44,57       3382
+Fase 43        50,40    49,78–51,14     0/4   44,67       3880
+Fase 44        50,72    49,42–51,18     0/4   45,20       3382
+Verschil fase 44 in pure generatie tegenover llama.cpp 16,19%, Fase 41 2,52%, Fase 43 0,65%.
+
+Alle 14 antwoorden per profiel kwamen overeen met de referentie,
+plus alle 50.160.640 FP32-scores per profiel in zes aparte controles.
+De lokale API doorstond de tests met en zonder geldige sleutel,
+streaming, gewone completions, gewijzigde context en sampling.
+
+Profiel     Piek °C  Vrij ≥ MiB    Externe GPU gemiddeld / piek    Thermische rem µs
+llama.cpp       74        3725            7,22% / 24%                  0
+Fase 41         75        3515            7,77% / 24%                  0
+Fase 43         76        3033            7,14% / 21%                  0
+Fase 44         75        3522            6,23% / 11%                  0
+
+Servergeheugen is de hoogste waargenomen waarde tijdens de getimede antwoorden.
+Temperatuur en minimaal vrij geheugen gelden voor de hele betreffende serverrun.
+Achtergrondbelasting is een steekproef van andere processen tijdens de metingen.
+Kleine verschillen tussen de profielen zijn bij één ronde geen bewijs van winst.

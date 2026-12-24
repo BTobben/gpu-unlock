@@ -1,0 +1,19 @@
+Gezamenlijke verificatie   |   Bekende tokens uit een seriële generatie
+
+De gemeten snelheid geeft aan hoeveel bekende posities per seconde
+het model controleert. Voorspelling, afwijzing en herstel ontbreken.
+Deze proef telt daarom niet mee voor het doel van 60 gegenereerde tokens/s.
+
+Context   Breedte   Tijd ms   Posities/s    Afwijkende logits    Gelijke eindtoestand (bytes)
+   8192         1    976,75        49,14                    0                     322897844
+   8192         2    614,84        78,07                    0                     322897844
+   8192         4    483,50        99,28                    0                     322897844
+  16384         1   1075,31        44,64                    0                     591529908
+  16384         2    664,23        72,26                    0                     591529908
+  16384         4    517,11        92,82                    0                     591529908
+
+Elk geval omvat 48 posities met 248.320 scores. De verwerking van
+de prompt en het uitlezen en vergelijken van de uiteindelijke toestand
+vallen buiten deze tijd. De eindtoestand is de door llama.cpp opgeslagen
+toestand van de reeks, inclusief de KV-cache en recurrente gegevens.
+De aparte laagmeting gebruikt 552 meetpunten per positie en per variant.
