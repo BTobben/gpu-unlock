@@ -133,11 +133,11 @@ def run(path,key,depths,margin=640,ngl='auto',label='',tensor_overrides=None):
             time.sleep(.25)
         else:raise RuntimeError('startup')
         state='setup'
-        if tensor_overrides is not None:
+        if tensor_overrides is not None or (placement_probe and depths[0] == 16384):
             load = log.read_text(errors='replace').rsplit("load_tensors: loading model tensors",1)[-1]
             sizes = re.findall(r"CUDA0 model buffer size =\s*(\d+\.\d+) MiB", load)
             if not sizes or sizes[-1] != flint_placement.MODEL_BUFFER_MIB:
-                raise RuntimeError("fixed Flint model buffer differs from the native reference")
+                raise RuntimeError("Flint model buffer differs from the verified placement")
         depth = depths[0]
         block = 512 if key in ('flint','q9','q27') else 1024
         corpus = Path('corpus/prefix.conllu').read_text()
@@ -254,11 +254,11 @@ def run(path,key,depths,margin=640,ngl='auto',label='',tensor_overrides=None):
     print(time.ctime(),name,'complete',info['error'],max(s[2] for s in samples),min(s[3] for s in samples),max(s[4] for s in samples),flush=True)
     if fault:raise RuntimeError(str(fault))
     if failure is not None:raise RuntimeError(failure)
-def placement_trials(mode):
+def placement_trials(mode, depth=flint_placement.DEPTH, fit_target=None):
     # A new subprocess (and a new server context) is used for every trial.
     # Hash the unmodified model once while holding the runtime lock.
-    if mode not in ('native', 'pinned'):
-        raise SystemExit('Usage: measure.sh --flint-placement native|pinned')
+    if mode not in ('native', 'pinned') or depth not in (8192, 16384):
+        raise SystemExit('Usage: measure.sh --flint-placement native|pinned [8192|16384]')
     with (r/'.server.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         path = model('flint')
@@ -268,22 +268,32 @@ def placement_trials(mode):
         # window observed by the native planner instead of assuming desktop
         # VRAM usage is constant. The verifier checks the actual placement.
         idle()
-        margin = 720 if fixed else max(
-            500, free() - flint_placement.PLANNER_NVML_GAP_MIB - flint_placement.NATIVE_FIT_CENTER_MIB)
+        margin = 720 if fixed else fit_target
+        if margin is None:
+            margin = max(500, free() - flint_placement.PLANNER_NVML_GAP_MIB - flint_placement.NATIVE_FIT_CENTER_MIB)
         for index in range(1, 4 if fixed else 2):
             cur = path.stat()
             assert (cur.st_ino, cur.st_size, cur.st_mtime_ns) == (st.st_ino, st.st_size, st.st_mtime_ns)
-            run(path, 'flint', (flint_placement.DEPTH,), margin=margin,
+            run(path, 'flint', (depth,), margin=margin,
                 ngl=flint_placement.GPU_LAYERS if fixed else 'auto',
-                label=f'-placement-{mode}-{index}',
+                label=(f'-placement-{mode}-{index}' if depth == flint_placement.DEPTH else
+                       f'-placement-{depth}-{mode}-{index}'),
                 tensor_overrides=flint_placement.CPU_OVERRIDES if fixed else None)
 
 
 if __name__=='__main__':
     if sys.argv[1:2] == ['--flint-placement']:
-        if len(sys.argv) != 3:
-            raise SystemExit('Usage: measure.sh --flint-placement native|pinned')
-        placement_trials(sys.argv[2])
+        import argparse
+
+        parser = argparse.ArgumentParser(prog='measure.sh --flint-placement')
+        parser.add_argument('mode', choices=('native', 'pinned'))
+        parser.add_argument('depth', type=int, nargs='?', choices=(8192, 16384),
+                            default=flint_placement.DEPTH)
+        parser.add_argument('--fit-target', type=int, metavar='MIB')
+        args = parser.parse_args(sys.argv[2:])
+        if args.fit_target is not None and (args.mode != 'native' or args.fit_target <= 0):
+            parser.error('--fit-target requires a positive native fit margin')
+        placement_trials(args.mode, args.depth, args.fit_target)
         sys.exit(0)
     supported = {"bolt":16384,"flint":8192,"q4":8192,"q9":512,"q27":512,"ministral":512,"smol3":512}
     regression = sys.argv[1:2] == ['--cache-regression']

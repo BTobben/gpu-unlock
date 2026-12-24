@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from flint_placement import CONTEXT, CPU_OVERRIDES, DEPTH, GPU_LAYERS, MODEL_BUFFER_MIB
-from verify_flint_placement import PROBES, token_hash, verify
+from verify_flint_placement import PROBES, WRITE_PROMPT_16K, read_run, token_hash, verify
 
 
 class FlintPlacementChecks(unittest.TestCase):
@@ -63,6 +63,35 @@ class FlintPlacementChecks(unittest.TestCase):
             self.pinned[-1].write_text(json.dumps(candidate))
             with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "differs from native"):
                 verify(self.native, self.pinned)
+
+    def test_16k_requires_release_placement_and_full_depth(self):
+        _, placement, _ = read_run(self.native, fixed=False)
+        import hashlib
+        digest = hashlib.sha256(json.dumps(placement).encode()).hexdigest()
+        release = self.native.parent / "release-8k.json"
+        release.write_text(json.dumps([{"placement_sha256": digest}]))
+        self.enterContext(patch("verify_flint_placement.REFERENCE_8K", release))
+        blocks = copy.deepcopy(self.run["rows"][:-len(PROBES)])
+        for size in range(DEPTH, 16384, 512):
+            row = copy.deepcopy(blocks[-1])
+            row["depth"] = size
+            row["timings"]["cache_n"] = size - 512
+            blocks.append(row)
+        probes = copy.deepcopy(self.run["rows"][-len(PROBES):])
+        for row in probes:
+            row["depth"] = 16384
+            row["timings"]["cache_n"] = 16384 - 512
+        probes[0]["prompt_hash"] = WRITE_PROMPT_16K
+        full = self.run | {"rows": blocks + probes}
+        self.native.write_text(json.dumps(full))
+        for path in self.pinned:
+            path.write_text(json.dumps(full | {"ngl": GPU_LAYERS, "fixed_placement": True}))
+        self.assertEqual(len(verify(self.native, self.pinned, depth=16384)), 4)
+        with self.assertRaisesRegex(ValueError, "unexpected test sequence"):
+            verify(self.native, self.pinned)
+        release.write_text(json.dumps([{"placement_sha256": "wrong"}]))
+        with self.assertRaisesRegex(ValueError, "verified 8K release"):
+            verify(self.native, self.pinned, depth=16384)
 
     def test_override_patterns_cover_only_selected_ffn_layers(self):
         import re
