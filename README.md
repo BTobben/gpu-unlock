@@ -1,3 +1,47 @@
+# Pascal GTX 1070 llama.cpp/CUDA baseline
+
+This fork adds a **software-only inference baseline for one GTX 1070** alongside
+the original RTX firmware-unlock project. The Pascal work runs with the stock
+NVIDIA driver and llama.cpp b13525. It does not unlock Pascal hardware or
+change the driver or firmware. The firmware unlock documented below supports
+RTX 20/30/40 series cards; **it does not support Pascal**.
+
+[Pascal baseline release](https://github.com/BTobben/gpu-unlock/releases/tag/pascal-gtx1070-baseline-v1.0.0) ·
+[Full results](tools/pascal/llama44/results/afsluiting.md) ·
+[Reproduce the tests](tools/pascal/llama44/results/reproduceren.md) ·
+[Pascal source and validation](tools/pascal/llama44/)
+
+## GTX 1070 results against stock llama.cpp
+
+The final phase 44 API run used Qwen3.5-4B Q4_0 on the same card and prompts
+as stock llama.cpp. Speeds are tokens/s. Generation starts at the second
+token; API speed includes time to the first token and stream completion.
+
+| Input | Stock generation | Phase 44 generation | Stock API | Phase 44 API |
+| --- | ---: | ---: | ---: | ---: |
+| 8K tokens | 46.40 | 54.24 | 34.72 | 49.10 |
+| 16K tokens | 43.66 | 50.72 | 31.01 | 45.20 |
+
+The 14 checked answers per profile and the separately checked FP32 scores
+matched the stock reference in this run. This does not establish exact output
+for arbitrary models or prompts, or a stable 50 tokens/s through the API.
+For Flint v1.1 UD-IQ2_XXS, three server restarts with a fixed CPU/GPU
+placement matched stock llama.cpp on all nine final answers at each of 8K,
+16K and 32K. The 32K runs also matched on 189 cache-building responses.
+Those Flint checks used **stock llama.cpp on both sides**; they validate
+placement reproducibility, not a phase 44 speedup or the quality of Flint's
+quantized weights. Flint at 64K with the same placement was not run because
+its projected GPU memory exceeded the available memory.
+
+The measured scope, model hashes, safety limits and reproduction steps are in
+the [Pascal results](tools/pascal/llama44/results/afsluiting.md) and
+[test instructions](tools/pascal/llama44/results/reproduceren.md). Model files
+and the llama.cpp runtime are separate from the release package.
+
+---
+
+## Original RTX firmware unlock
+
 ![gpu-unlock: full-speed tensor cores for GeForce RTX](assets/banner.svg)
 
 ### Your GeForce runs AI at half speed. This fixes it.
@@ -27,11 +71,6 @@ to redo when NVIDIA releases a new driver.
 | **Ada Lovelace** (RTX 40) | RTX 4060, 4060 Ti, 4070, 4070 SUPER, 4070 Ti, 4070 Ti SUPER, 4080, 4080 SUPER, 4090, 4090 D, RTX 4050/4060 Laptop GPUs | Experimental              |
 | **Turing** (RTX 20)       | RTX 2060, 2060 SUPER, 2070, 2070 SUPER, 2080, 2080 SUPER, 2080 Ti, Titan RTX                                           | Experimental              |
 | Blackwell (RTX 50)        |                                                                                                                        | Not supported             |
-
-**Pascal (including the GTX 1070) is not supported by the firmware unlock.**
-This fork also contains a separate [GTX 1070 llama.cpp/CUDA software
-baseline](tools/pascal/llama44/results/afsluiting.md). It does not change the
-NVIDIA driver, GPU firmware, or the supported-GPU list above.
 
 Laptops only stay unlocked if the dedicated GPU is never fully powered off.  
 Many laptops power it down when idle, which silently resets the unlock. Turning  
@@ -85,30 +124,12 @@ Outputs are bit-identical before and after; only the speed changes. These
 numbers come from the [compatibility reports](https://github.com/Zagitta/gpu-unlock/issues)
 users have filed, where you can find full benchmark details and post your own.
 
-### Separate Pascal software baseline in this fork
-
-On one GTX 1070, the phase 44 Qwen3.5-4B Q4_0 CUDA profile was compared with
-stock llama.cpp b13525 using the same model and test prompts. The final API
-run measured tokens per second as follows. Generation starts at the second
-token; API speed includes time to the first token and stream completion.
-
-| Input | Stock generation | Phase 44 generation | Stock API | Phase 44 API |
-| --- | ---: | ---: | ---: | ---: |
-| 8K tokens | 46.40 | 54.24 | 34.72 | 49.10 |
-| 16K tokens | 43.66 | 50.72 | 31.01 | 45.20 |
-
-All 14 checked answers per profile matched the stock reference in this run;
-the separately checked FP32 scores also matched exactly. These results apply
-to the tested model, prompts, versions, and hardware. They do not establish
-bit-exact output for arbitrary models or prompts, nor a stable 50 tokens/s
-through the API. The [full method and results](tools/pascal/llama44/results/afsluiting.md)
-include limitations and the independent Flint placement checks at 8K, 16K,
-and 32K. Flint at 64K with the same placement was not run because its
-projected GPU memory exceeded the available memory.
-
 ---
 
 ## How to install
+
+The commands in this section install the RTX firmware unlock. They do not
+enable the Pascal software baseline above.
 
 First run:
 
